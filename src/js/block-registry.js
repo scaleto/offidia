@@ -107,10 +107,25 @@ function normSlashCmds(v) {
 function slashCmds() { return S.doc && Array.isArray(S.doc.slashCommands) ? S.doc.slashCommands : [] }
 function fmtSlashDate(d) { return new Intl.DateTimeFormat('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(d) }
 function fmtSlashTime(d) { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(/[\u202f\u00a0]/g, ' ') }
+function extIsoWeek(d) {
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()))
+  t.setUTCDate(t.getUTCDate() + 4 - (t.getUTCDay() || 7))
+  return Math.ceil((((t - new Date(Date.UTC(t.getUTCFullYear(), 0, 1))) / 864e5) + 1) / 7)
+}
+function extCapFirst(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s }
 function expandSlashText(s, d = new Date()) {
   const p = (n) => String(n).padStart(2, '0')
-  const map = { date: () => fmtSlashDate(d), time: () => fmtSlashTime(d), datetime: () => fmtSlashDate(d) + ' ' + fmtSlashTime(d), isodate: () => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
-  return str(s).replace(/\{(date|time|datetime|isodate)\}/g, (m, k) => map[k]())
+  const map = {
+    date: () => fmtSlashDate(d),
+    esdate: () => extCapFirst(new Intl.DateTimeFormat('es-MX', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(d)),
+    time: () => fmtSlashTime(d),
+    time24: () => `${p(d.getHours())}:${p(d.getMinutes())}`,
+    datetime: () => fmtSlashDate(d) + ' ' + fmtSlashTime(d),
+    isodate: () => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`,
+    week: () => String(extIsoWeek(d)),
+    month: () => extCapFirst(new Intl.DateTimeFormat('es-MX', { month: 'long', year: 'numeric' }).format(d)),
+  }
+  return str(s).replace(/\{(date|esdate|time|time24|datetime|isodate|week|month)\}/g, (m, k) => map[k]())
 }
 function normalizeDoc(raw) {
   if (!isObj(raw) || !Array.isArray(raw.pages)) return null

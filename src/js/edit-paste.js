@@ -78,7 +78,7 @@ function mdToBlocks(text, opt = {}, _depth = 0) {
       prev = null
       continue
     }
-    if (opt.join) {
+    if (opt.join || /^<details\b/i.test(line)) {
       // HTML 블록: 노션은 콜아웃을 <aside>로 내보낸다. 그 밖의 태그는 HTML 변환기에 맡긴다.
       if ((m = line.match(/^<(aside|details|table|div|figure|ul|ol|blockquote|pre|p|img|hr)\b/i))) {
         const tag = m[1].toLowerCase(), buf = [raw], end = new RegExp('</' + tag + '\\s*>', 'i')
@@ -99,7 +99,7 @@ function mdToBlocks(text, opt = {}, _depth = 0) {
         continue
       }
       // 밑줄식 제목 (=== / ---)
-      if (prev && !prev.quoted && prev.b.type === 'p' && /^(=+|-+)$/.test(line)) { prev.b.type = line[0] === '=' ? 'h1' : 'h2'; prev = null; continue }
+      if (opt.join && prev && !prev.quoted && prev.b.type === 'p' && /^(=+|-+)$/.test(line)) { prev.b.type = line[0] === '=' ? 'h1' : 'h2'; prev = null; continue }
     }
     let join = false // 이 블록에 다음 줄을 이어 붙일 수 있는가
     if ((m = line.match(/^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)$/))) {
@@ -113,6 +113,8 @@ function mdToBlocks(text, opt = {}, _depth = 0) {
     else if ((m = line.match(/^(?:[-*+]\s+)?\[([ xX]?)\]\s+(.*)$/))) { b = newBlock('todo', { html: mdInline(m[2], !!opt.join), ...(m[1].trim() ? { checked: true } : {}) }); join = true }
     else if ((m = line.match(/^[-*+•]\s+(.*)$/))) { b = newBlock('bullet', { html: mdInline(m[1], !!opt.join) }); join = true }
     else if ((m = line.match(/^\d+[.)]\s+(.*)$/))) { b = newBlock('number', { html: mdInline(m[1], !!opt.join) }); join = true }
+    else if ((m = line.match(/^>>\s+(#{1,3})\s+(.*?)(?:\s+#+)?$/))) b = newBlock('h' + m[1].length, { html: mdInline(m[2], !!opt.join), toggle: true, open: true })
+    else if ((m = line.match(/^>>\s+(.*)$/))) b = newBlock('toggle', { html: mdInline(m[1], !!opt.join), open: true })
     else if ((m = line.match(/^>\s?(.*)$/))) {
       const inner = mdInline(m[1], !!opt.join)
       if (opt.join && prev && prev.quoted) { prev.b.html = sanitizeInline(prev.b.html + '<br>' + inner); prevRaw = raw; continue } // 이어지는 인용 줄은 한 블록

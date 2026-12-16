@@ -144,9 +144,16 @@ function slashInsert(t, b, el, ctx) {
   else { const c = slashCmds().find((x) => 'ins-c:' + x.id === t); if (c) text = expandSlashText(c.text, d) }
   if (!text) { syncEditable(el); touched(); return }
   setCaret(el, ctx.start)
-  if (b.type === 'code') { codeInsert(el, b, text); return }
-  if (!/\n/.test(text.trim())) { document.execCommand('insertText', false, text.trim()); return }
-  const list = mdToBlocks(text)
+  if (b.type === 'code') { codeInsert(el, b, text.replace(/\{cursor\}/g, '')); return }
+  const trimmed = text.trim(), curIdx = trimmed.indexOf('{cursor}'), clean = text.replace(/\{cursor\}/g, '')
+  if (!/\n/.test(clean.trim())) {
+    const one = t.startsWith('ins-c:') ? mdToBlocks(clean) : null
+    if (one && one.length && (one.length > 1 || one[0].type !== 'p')) { pasteBlocks(one, el, b); return }
+    document.execCommand('insertText', false, clean.trim())
+    if (curIdx >= 0) setCaret(el, ctx.start + curIdx)
+    return
+  }
+  const list = mdToBlocks(clean)
   if (list.length) pasteBlocks(list, el, b)
 }
 function openSlashCmds() {
@@ -166,7 +173,7 @@ function openSlashCmds() {
   for (const c of slashCmds()) list.append(row(c))
   if (!list.children.length) list.append(row({}))
   const add = h('button', { type: 'button', class: 'sc-add', onclick: () => { const r = row({}); list.append(r); r.querySelector('.sc-name').focus() } }, tt('명령 추가'))
-  const note = h('p', { class: 'x-note' }, tt('/ 와 명령 이름을 입력하면 해당 글이 들어갑니다. 여러 줄 글은 블록(Markdown 지원)으로 들어가며, 이 파일 안에 저장됩니다.') + ' ' + tt('자리 표시:') + ' {date} → ' + fmtSlashDate(now) + ' · {time} → ' + fmtSlashTime(now) + ' · {datetime} · {isodate}')
+  const note = h('p', { class: 'x-note' }, tt('/ 와 명령 이름을 입력하면 해당 글이 들어갑니다. 여러 줄 글은 블록(Markdown 지원)으로 들어가며, 이 파일 안에 저장됩니다.') + ' ' + tt('자리 표시:') + ' {date} → ' + fmtSlashDate(now) + ' · {esdate} · {time} → ' + fmtSlashTime(now) + ' · {time24} · {datetime} · {isodate} · {week} · {month} · {cursor}')
   const body = h('div', { class: 'x-form sc-form' }, list, add, note)
   const done = modal({ title: tt('사용자 지정 슬래시 명령'), body, actions: [{ label: tt('취소') }, { label: tt('저장'), primary: true, run: () => {
     const raw = [...list.children].map((r) => ({ id: r.dataset.id, name: r.querySelector('.sc-name').value, text: r.querySelector('.sc-text').value }))
