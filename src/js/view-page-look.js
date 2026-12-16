@@ -21,7 +21,7 @@ function normalizePageLook(page) {
   const pos = Number(page.coverPos)
   if (cover && Number.isFinite(pos) && Math.round(pos) !== 50) page.coverPos = Math.max(0, Math.min(100, Math.round(pos))); else delete page.coverPos
   if (page.font !== 'serif' && page.font !== 'mono') delete page.font
-  for (const k of ['smallText', 'fullWidth', 'locked']) { if (page[k]) page[k] = true; else delete page[k] }
+  for (const k of ['smallText', 'fullWidth', 'locked', 'openBottom']) { if (page[k]) page[k] = true; else delete page[k] }
   if (page.backlinks !== 'open' && page.backlinks !== 'off') delete page.backlinks
   if (page.discussion !== 'off') delete page.discussion
 }
@@ -398,6 +398,7 @@ function pageLookItems(anchor) {
     zoom,
     !p.db && !p.locked && tog(tt('작은 텍스트'), 'ᴀ', 'smallText'),
     !p.db && !p.locked && tog(tt('전체 너비'), '↔', 'fullWidth'),
+    !p.db && !p.locked && tog(tt('맨 아래에서 열기'), '↓', 'openBottom'),
     tog(p.db ? tt('데이터베이스 잠금') : tt('페이지 잠금'), p.locked ? '🔒' : '🔓', 'locked', p.db ? tt('보기와 속성 구조를 바꾸지 못하게') : tt('실수로 고치지 못하게')),
     !p.db && !p.locked && { label: tt('페이지 사용자 지정'), icon: '⚙', hint: tt('백링크 · 페이지 댓글'), action: () => openPageCustomize(anchor) },
   ].filter(Boolean)

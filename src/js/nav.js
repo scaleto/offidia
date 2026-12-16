@@ -10,6 +10,18 @@ function setHash(id, replace) {
   if (location.hash === hash) return
   try { if (replace) history.replaceState(null, '', hash); else history.pushState(null, '', hash) } catch { location.hash = hash }
 }
+function applyOpenBottom({ focus = true, resetTop = true } = {}) {
+  const p = curPage()
+  if (!p || p.db || !p.openBottom) { if (resetTop) ui.scroller.scrollTop = 0; return }
+  ui.scroller.scrollTop = ui.scroller.scrollHeight
+  if (focus && S.mode === 'edit' && !pageLocked()) {
+    const eds = $$('.blk [data-edit]', ui.blocks).filter((el) => el.isContentEditable)
+    const last = eds[eds.length - 1]
+    if (last) setCaret(last, 'end')
+  }
+  ui.scroller.scrollTop = ui.scroller.scrollHeight
+  requestAnimationFrame(() => { if (curPage() === p && p.openBottom) ui.scroller.scrollTop = ui.scroller.scrollHeight })
+}
 function go(id, { replace = false, focusTitle = false } = {}) {
   if (!pageById(id) && !isTrashed(id)) id = S.doc.home
   endRun()
@@ -20,18 +32,20 @@ function go(id, { replace = false, focusTitle = false } = {}) {
   expandAncestors(id)
   setHash(id, replace)
   renderAll()
-  ui.scroller.scrollTop = 0
-  if (focusTitle) focusEditable('title', 'end')
-  if (focusTitle === 'select') {
-    const title = editableEl('title')
-    if (title?.isContentEditable) getSelection().selectAllChildren(title)
-  }
+  if (focusTitle) {
+    ui.scroller.scrollTop = 0
+    focusEditable('title', 'end')
+    if (focusTitle === 'select') {
+      const title = editableEl('title')
+      if (title?.isContentEditable) getSelection().selectAllChildren(title)
+    }
+  } else applyOpenBottom()
 }
 function onHashChange() {
   const id = pageFromHash()
   // 행을 창으로 열어 둔 동안 주소는 뒤 페이지다: 그 주소로 온 알림(한 번의 이동에 popstate·hashchange가 잇달아 온다)에 창을 닫지 않는다
   if (PEEK && id === PEEK.hostId && !pendingJump) return
-  if (id && id !== S.pageId) { endRun(); BS.ids = []; S.pageId = id; expandAncestors(id); renderAll(); ui.scroller.scrollTop = 0 }
+  if (id && id !== S.pageId) { endRun(); BS.ids = []; S.pageId = id; expandAncestors(id); renderAll(); if (!pendingJump) applyOpenBottom() }
   flushBlockJump(id)
 }
 // ---- 방문 기록 (Ctrl+[ · Ctrl+]) · 최근 페이지 ------------------------------------

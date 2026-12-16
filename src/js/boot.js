@@ -10,14 +10,14 @@ async function resumeConnection(wantEdit, drafted = false) {
   // http(s)로 연 페이지를 내준 서버가 WebDAV 쓰기를 받으면 서버의 이 파일에 묻지 않고 잇는다(sync-dav.js): 화면이 곧 방금 받은
   // 그 파일이라 바뀌는 것이 없다. 보기 모드에서도 다른 곳의 저장이 몇 초 안에 반영된다. 연결을 끊어 두었으면 잇지 않는다.
   if (davEligible() && (await davDetect(false))) {
-    if (!davOff() && (await davConnect(false))) { if (wantEdit) setMode('edit'); return }
+    if (!davOff() && (await davConnect(false))) { if (wantEdit) { setMode('edit'); applyOpenBottom({ resetTop: false }) } return }
     renderStatus() // 잇지 않았다: 상태 표시가 "서버에 연결 안 됨"을 보이게
   }
   // 권한이 이미 "항상 허용"이면 묻지 않고 다시 연결된다 → 보기 모드에서도 파일 변경이 실시간으로 반영된다.
   const re = await rememberedHandle()
   const ok = !!re && (await adopt(re, false, false, true))
   if (wantEdit) {
-    if (ok || !hasFsa) setMode('edit')
+    if (ok || !hasFsa) { setMode('edit'); applyOpenBottom({ resetTop: false }) }
     else toast(tt('편집을 이어가려면 ✏️ 편집을 누르세요'), 4000)
   }
 }
@@ -38,7 +38,7 @@ function boot(mobile) {
   expandAncestors(S.pageId)
   setHash(S.pageId, true)
   renderAll()
-  flushBlockJump()
+  if (pendingJump) flushBlockJump(); else applyOpenBottom()
   changeHooks.push(onDocChanged)
   initInputExtras()
   if (mobile) return
