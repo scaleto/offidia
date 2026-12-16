@@ -82,8 +82,7 @@ CLOUD.dropbox = {
   /** 로그인 1단계: 허용 페이지 주소(PKCE) */
   async authStart(app) {
     const verifier = pkceVerifier()
-    let challenge = verifier, method = 'plain'
-    if (crypto.subtle) { challenge = await pkceChallenge(verifier); method = 'S256' }
+    const challenge = await pkceChallenge(verifier), method = 'S256'
     const q = new URLSearchParams({ client_id: app.appKey, response_type: 'code', token_access_type: 'offline', code_challenge: challenge, code_challenge_method: method })
     return { verifier, url: 'https://www.dropbox.com/oauth2/authorize?' + q }
   },

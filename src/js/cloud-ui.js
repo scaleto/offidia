@@ -65,6 +65,7 @@ function cloudDialog(preset, keyErr = null) {
     lsSet(CLOUD_LAST, sel.value)
     return sel.value
   } }], onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('cl-modal'); const need = panes.find((p) => p.id === sel.value && p.first()); if (need) need.first().focus() } })
+    .finally(() => { for (const p of panes) p.clear() })
     .then((id) => {
       if (id && !cloudReady(id)) { toast(tt('{service} 앱 키를 넣어야 연결할 수 있습니다', { service: CLOUD[id].name }), 4000); return cloudDialog(id) }
       return id
@@ -105,7 +106,7 @@ function cloudPane(id, keyErr = '') {
     builtin && keyErr && h('p', { class: 'x-note' }, tt('앱 키가 코드(CLOUD_BUILTIN)에 적혀 있어 여기서 바꿀 수 없습니다. 코드의 값을 고친 뒤 다시 빌드하세요.')),
     setup)
   paint()
-  return { id, el, value: () => Object.fromEntries(inputs.map((i) => [i.dataset.key, i.value.trim()])), first: () => inputs.find((i) => !i.value.trim()) || (keyErr ? inputs[0] || null : null) }
+  return { id, el, value: () => Object.fromEntries(inputs.map((i) => [i.dataset.key, i.value.trim()])), clear: () => { for (const i of inputs) i.value = '' }, first: () => inputs.find((i) => !i.value.trim()) || (keyErr ? inputs[0] || null : null) }
 }
 async function cloudLogout(id) {
   const a = cloudAuth(id)

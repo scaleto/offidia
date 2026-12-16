@@ -1,5 +1,6 @@
 // build.mjs 와 split.mjs 가 함께 쓰는 것: src 읽기와 이어 붙이기. Node 내장 모듈만 쓴다.
 import fs from 'node:fs'
+import crypto from 'node:crypto'
 import path from 'node:path'
 import { spawnSync } from 'node:child_process'
 
@@ -82,6 +83,12 @@ export function assemble(srcDir, docOverride, { version } = {}) {
     at = i + MARK[k].length
   }
   html += shell.slice(at)
+  const sOpen = html.lastIndexOf('<script>')
+  const sClose = html.lastIndexOf('</script>')
+  if (sOpen >= 0 && sClose > sOpen && html.slice(0, sOpen).includes("script-src 'sha256-")) {
+    const sha = crypto.createHash('sha256').update(html.slice(sOpen + 8, sClose), 'utf8').digest('base64')
+    html = html.replace(/script-src 'sha256-(?:__CSP_SCRIPT_HASH__|[A-Za-z0-9+/=]+)'/, `script-src 'sha256-${sha}'`)
+  }
   return { html, doc, css, js, shell, version }
 }
 

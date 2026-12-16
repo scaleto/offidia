@@ -9,7 +9,7 @@ function normalizeEmojis(doc) {
     if (!isObj(e)) continue
     const name = str(e.name).trim().toLowerCase(), src = str(e.src)
     if (!emojiNameOk(name) || seen.has(name)) continue
-    const ok = src.startsWith('asset:') ? !!doc.assets[src.slice(6)] : isRemote(safeSrc(src))
+    const ok = src.startsWith('asset:') ? safeKey(src.slice(6)) && Object.hasOwn(doc.assets, src.slice(6)) : isRemote(safeSrc(src))
     if (!ok) continue
     seen.add(name)
     out.push({ name, src })

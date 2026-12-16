@@ -80,7 +80,7 @@ function imageMenuItems(b) {
     { label: tt('다운로드'), icon: '⬇', action: () => downloadImage(b.id) },
   ].filter(Boolean)
 }
-const IMG_DL_EXT = { 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg', 'image/avif': '.avif', 'image/bmp': '.bmp' }
+const IMG_DL_EXT = nullMap({ 'image/jpeg': '.jpg', 'image/png': '.png', 'image/webp': '.webp', 'image/gif': '.gif', 'image/svg+xml': '.svg', 'image/avif': '.avif', 'image/bmp': '.bmp' })
 /** 이미지를 파일로 내려받는다. 다른 사이트의 이미지는 그 사이트가 허용할 때만 되고, 안 되면 새 탭에서 연다. */
 async function downloadImage(id) {
   const b = blockById(id), src = b && resolveSrc(b.src)
@@ -98,7 +98,7 @@ async function downloadImage(id) {
     save(url, IMG_DL_EXT[blob.type] || urlExt || '.png')
     setTimeout(() => URL.revokeObjectURL(url), 2000)
   } catch {
-    window.open(src, '_blank', 'noopener')
+    window.open(src, '_blank', 'noopener,noreferrer')
     toast(tt('원본 사이트가 내려받기를 허용하지 않아 새 탭에서 열었습니다'), 4000)
   }
 }

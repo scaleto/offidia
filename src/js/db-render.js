@@ -177,8 +177,8 @@ function renderValue(row, p) {
     case 'multi_select': return h('span', { class: 'pills' }, (Array.isArray(v) ? v : []).map((id) => optOf(p, id)).filter(Boolean).map((o) => pill(o)))
     case 'checkbox': { const c = h('input', { type: 'checkbox', tabindex: '-1', 'aria-label': p.name, onclick: (e) => e.preventDefault() }); c.checked = !!v; return c }
     case 'number': return h('span', { class: 'num' }, valText(row, p))
-    case 'url': { const s = str(v); return s ? h('a', { href: /^(https?:|mailto:)/i.test(s) ? s : 'https://' + s, target: '_blank', rel: 'noopener' }, s) : '' }
-    case 'email': { const s = str(v); return s ? h('a', { href: 'mailto:' + s }, s) : '' }
+    case 'url': { const s = cleanUrlRaw(v), href = s ? safeHref(/^(https?:|mailto:)/i.test(urlSchemeCheck(s)) ? s : 'https://' + s) : null; return href ? h('a', { href, target: '_blank', rel: 'noopener noreferrer' }, s) : s }
+    case 'email': { const s = cleanUrlRaw(v); return s && /^[^\s<>"'?&#@]+@[^\s<>"'?&#@]+$/.test(s) ? h('a', { href: 'mailto:' + s }, s) : s }
     case 'phone': { const s = str(v); return s ? h('a', { href: 'tel:' + s.replace(/[^\d+]/g, '') }, s) : '' }
     case 'created_time': case 'last_edited_time': return h('span', { class: 'faint' }, valText(row, p))
     case 'person': case 'created_by': case 'last_edited_by': return h('span', { class: 'pills people' }, (Array.isArray(v) ? v : []).map((id) => personChip(id)))

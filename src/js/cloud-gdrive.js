@@ -55,7 +55,9 @@ async function gdResumable(method, url, meta, text, onProgress) {
   const start = await gdCall(url, { method, headers: { 'Content-Type': 'application/json; charset=UTF-8', 'X-Upload-Content-Type': 'text/html' }, body: JSON.stringify(meta) }, tt('이어 올리기', null, 'op'))
   const loc = start.headers.get('location')
   if (!loc) throw new Error(tt('Google Drive가 이어 올리기 주소를 주지 않았습니다(5MB가 넘는 파일)'))
-  return gdCheck(await cloudFetch(loc, { method: 'PUT', timeout: CLOUD_UPLOAD_TIMEOUT, progress: onProgress, headers: { 'Content-Type': 'text/html; charset=UTF-8' }, body: text }), tt('이어 올리기', null, 'op')).json()
+  let lu; try { lu = new URL(loc) } catch { lu = null }
+  if (!lu || lu.protocol !== 'https:' || !(lu.hostname === 'www.googleapis.com' || lu.hostname.endsWith('.googleapis.com'))) throw new Error(tt('허용되지 않은 Google Drive 업로드 주소입니다'))
+  return gdCheck(await cloudFetch(lu.href, { method: 'PUT', timeout: CLOUD_UPLOAD_TIMEOUT, progress: onProgress, headers: { 'Content-Type': 'text/html; charset=UTF-8' }, body: text }), tt('이어 올리기', null, 'op')).json()
 }
 async function gdToken(params) {
   const res = await cloudFetch(GD_OAUTH + '/token', { method: 'POST', body: new URLSearchParams(params) })
@@ -86,7 +88,9 @@ CLOUD.gdrive = {
     const res = await cloudFetch(GD_OAUTH + '/device/code', { method: 'POST', body: new URLSearchParams({ client_id: app.clientId, scope: GD_SCOPE }) })
     const j = res.json() || {}
     if (!res.ok || !j.device_code) throw gdStartError(res, j)
-    return { device: str(j.device_code), code: str(j.user_code), url: str(j.verification_url) || str(j.verification_uri) || 'https://www.google.com/device',
+    const _vu = cleanUrlRaw(j.verification_url || j.verification_uri)
+    const _vUrl = /^https:\/\/(www\.)?google\.com\//i.test(_vu) ? _vu : 'https://www.google.com/device'
+    return { device: str(j.device_code), code: str(j.user_code), url: _vUrl,
       interval: Math.max(1, +j.interval || 5), until: Date.now() + (+j.expires_in || 1800) * 1000 }
   },
   /** 기기 코드 2단계: 허용했는지 묻는다 → { done } | { wait, slower } */

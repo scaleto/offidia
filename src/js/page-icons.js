@@ -149,7 +149,8 @@ const pageIconsReady = () => (docUsesPageIcons() ? loadPageIcons() : Promise.res
 
 // ---- 검색 ----
 // 한국어 낱말 → 영어 검색어. 이모지 사전(EMOJI_DATA)에 없는 일 · 문서 · 화면 낱말을 보탠다. 한 줄에 '한국어: 영어 낱말…'
-const PI_KO = new Map(/* i18n-ignore — 검색 키워드 */ `
+let _piKo = null
+const piKo = () => _piKo || (_piKo = new Map(/* i18n-ignore */ `
 집: house home 사람: user person 사람들: users 별: star 하트: heart 체크: check square-check circle-check
 목록: list 할일: list-todo check square-check 표: table 차트: chart 그래프: chart 코드: code 데이터: database 데이터베이스: database
 링크: link 이미지: image 사진: image camera 동영상: video 영상: video 파일: file 폴더: folder 홈: house home 화살표: arrow
@@ -168,14 +169,14 @@ const PI_KO = new Map(/* i18n-ignore — 검색 키워드 */ `
 프로젝트: folder kanban briefcase 업무: briefcase 개발: code terminal 버그: bug 배포: rocket 출시: rocket 테스트: flask test
 연구: microscope flask 학교: school graduation 강의: presentation 발표: presentation 책: book 독서: book 여행: plane map luggage
 음식: utensils 요리: chef-hat cooking 운동: dumbbell 음악: eighth-notes music 사람: user 가족: users 연락처: contact phone 주소: map-pin
-`.split('\n').flatMap((ln) => [...ln.matchAll(/(\S+):\s*([a-z0-9 -]+?)(?=\s+\S+:|$)/g)].map((m) => [m[1], m[2].trim().split(/\s+/)])))
+`.split('\n').flatMap((ln) => [...ln.matchAll(/(\S+):\s*([a-z0-9 -]+?)(?=\s+\S+:|$)/g)].map((m) => [m[1], m[2].trim().split(/\s+/)]))))
 const HANGUL_RE = /[가-힣ㄱ-ㆎ]/
 /** 검색 낱말 하나 → [[영어 낱말, 무게]…]. 한국어는 PI_KO와 이모지 사전으로 옮긴다 */
 function piTermAlts(t) {
   if (!HANGUL_RE.test(t)) return [[t, 1]]
   const out = new Map()
   const add = (w, k) => { w = w.toLowerCase(); if (w.length >= 2 && !HANGUL_RE.test(w) && (out.get(w) || 0) < k) out.set(w, k) }
-  for (const [ko, en] of PI_KO) if (ko.startsWith(t)) en.forEach((w) => add(w, ko === t ? 1 : 0.8))
+  for (const [ko, en] of piKo()) if (ko.startsWith(t)) en.forEach((w) => add(w, ko === t ? 1 : 0.8))
   // 이모지 사전: 낱말이 맞는 이모지들의 영어 낱말. 여러 이모지에 함께 나오는 낱말일수록 그 뜻에 가깝다('하트' → heart, cat 아님)
   const cnt = new Map()
   const colors = /^(red|orange|yellow|green|blue|purple|pink|brown|black|white|gray|grey)$/ // 이모지 낱말의 색 이름은 뜻이 아니다('파란 책' → blue)

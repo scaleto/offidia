@@ -10,7 +10,42 @@ const S = {
   detached: false, // 문서 메뉴 "새 문서"로 시작한, 이 HTML 파일과 따로인 새 문서: 저장은 새 파일이나 클라우드에 한다(startNewDocument)
 }
 const dirty = () => S.rev !== S.savedRev
-const pageById = (id) => S.doc.pages.find((p) => p.id === id)
+const EMPTY_PAGES = Object.freeze([])
+const P_IDX = { rev: -1, doc: null, pages: null, len: -1, byId: new Map(), children: new Map(), rows: new Map(), hasCols: new Set() }
+let _colsDirty = true
+const invalidatePageIndex = () => { P_IDX.rev = -1; _uaCache.rev = -1 }
+function pageIndex() {
+  const pages = S.doc && S.doc.pages
+  if (!pages) return P_IDX
+  if (P_IDX.rev === S.rev && P_IDX.doc === S.doc && P_IDX.pages === pages && P_IDX.len === pages.length) return P_IDX
+  const byId = new Map(), children = new Map(), rows = new Map()
+  const scanCols = _colsDirty || P_IDX.doc !== S.doc || P_IDX.pages !== pages
+  const hasCols = scanCols ? new Set() : P_IDX.hasCols
+  for (let i = 0; i < pages.length; i++) {
+    const p = pages[i]
+    byId.set(p.id, p)
+    const pid = p.parent ?? null
+    let ch = children.get(pid)
+    if (!ch) { ch = []; children.set(pid, ch) }
+    ch.push(p)
+    if (pid && !p.tpl) {
+      let r = rows.get(pid)
+      if (!r) { r = []; rows.set(pid, r) }
+      r.push(p)
+    }
+    if (scanCols && Array.isArray(p.blocks)) {
+      for (let j = 0; j < p.blocks.length; j++) {
+        const t = p.blocks[j].type
+        if (t === 'columns' || t === 'column') { hasCols.add(p); break }
+      }
+    }
+  }
+  if (scanCols) _colsDirty = false
+  P_IDX.rev = S.rev; P_IDX.doc = S.doc; P_IDX.pages = pages; P_IDX.len = pages.length
+  P_IDX.byId = byId; P_IDX.children = children; P_IDX.rows = rows; P_IDX.hasCols = hasCols
+  return P_IDX
+}
+const pageById = (id) => pageIndex().byId.get(id)
 const curPage = () => pageById(S.pageId) || trashedPage(S.pageId) // 휴지통의 페이지는 읽기 전용으로만 열린다
 const blockIndex = (id, page = curPage()) => page.blocks.findIndex((b) => b.id === id)
 const blockById = (id, page = curPage()) => page.blocks.find((b) => b.id === id)
@@ -23,7 +58,7 @@ function subtreeEnd(blocks, i) {
   while (j < blocks.length && indentOf(blocks[j]) > ind) j++
   return j
 }
-const childPages = (id) => S.doc.pages.filter((p) => p.parent === id)
+const childPages = (id) => (pageIndex().children.get(id ?? null) || EMPTY_PAGES).slice()
 function pageDescendants(id) {
   const out = []
   const walk = (pid) => { for (const c of childPages(pid)) { out.push(c); walk(c.id) } }
@@ -41,6 +76,7 @@ const changeHooks = []
 /** p: 수정 시각을 움직일 페이지(기본은 지금 페이지. 할 일 모음처럼 다른 페이지를 고치는 곳은 그 페이지를 준다) */
 function touched(p = curPage()) {
   S.rev++
+  invalidatePageIndex()
   const t = nowIso()
   S.doc.modified = t
   if (p && !pageLocked(p)) p.updated = t // 잠긴 페이지는 내용이 바뀌지 않는다(가져오기·하위 페이지 추가처럼 다른 곳을 바꾸는 일로 수정 시각이 움직이지 않게)
@@ -83,8 +119,16 @@ function commit(fn, { render = true, focus = null, page } = {}) {
   checkpoint()
   const depW = depWatch() // 종속성: 날짜가 바뀐 행의 후행을 같은 실행 취소 단계에서 옮긴다
   fn()
+  invalidatePageIndex()
   depSettle(depW)
-  for (const pg of S.doc.pages) if (Array.isArray(pg.blocks)) tidyColumns(pg.blocks) // 블록을 다른 페이지로 옮기는 변경도 있다
+  const pi = pageIndex(), cp = curPage()
+  if (_colsDirty) {
+    for (const pg of S.doc.pages) if (Array.isArray(pg.blocks)) { if (tidyColumns(pg.blocks)) pi.hasCols.add(pg); else pi.hasCols.delete(pg) }
+    _colsDirty = false
+  } else {
+    if (cp && Array.isArray(cp.blocks)) { if (tidyColumns(cp.blocks)) pi.hasCols.add(cp); else pi.hasCols.delete(cp) }
+    for (const pg of [...pi.hasCols]) if (pg !== cp && Array.isArray(pg.blocks)) { if (!tidyColumns(pg.blocks)) pi.hasCols.delete(pg) }
+  }
   touched(page)
   if (render) renderAll()
   if (focus) focusEditable(focus[0], focus[1])
@@ -93,6 +137,9 @@ function restore(snap) {
   peekBeforeRestore(snap)
   BS.ids = []
   S.doc.pages = JSON.parse(snap.pages)
+  _colsDirty = true
+  invalidatePageIndex()
+  pruneBlobUrls()
   extraRestore(snap.x)
   S.doc.title = snap.title
   S.doc.icon = str(snap.icon)

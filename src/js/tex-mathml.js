@@ -2,10 +2,10 @@
 // 외부 라이브러리 없이 쓰는 가벼운 변환기. 지원: 위·아래 첨자, \frac \binom \sqrt[n], 그리스 문자, 연산·관계·화살표 기호,
 // \sum \int \lim 같은 큰 연산자(블록 수식에서는 위아래 한계), \left…\right, 강세(\hat \vec \bar …), \text \mathrm \mathbf \mathbb \mathcal,
 // 행렬·경우 나누기 환경(matrix pmatrix bmatrix vmatrix cases aligned array). 모르는 명령은 빨간 글자로 그대로 보인다.
-const TEX_GREEK = { alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ϵ', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
+const TEX_GREEK = nullMap({ alpha: 'α', beta: 'β', gamma: 'γ', delta: 'δ', epsilon: 'ϵ', varepsilon: 'ε', zeta: 'ζ', eta: 'η', theta: 'θ', vartheta: 'ϑ', iota: 'ι', kappa: 'κ',
   lambda: 'λ', mu: 'μ', nu: 'ν', xi: 'ξ', pi: 'π', varpi: 'ϖ', rho: 'ρ', varrho: 'ϱ', sigma: 'σ', varsigma: 'ς', tau: 'τ', upsilon: 'υ', phi: 'ϕ', varphi: 'φ', chi: 'χ', psi: 'ψ', omega: 'ω',
-  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω' }
-const TEX_SYM = { times: '×', cdot: '⋅', div: '÷', pm: '±', mp: '∓', ast: '∗', star: '⋆', circ: '∘', bullet: '∙', oplus: '⊕', ominus: '⊖', otimes: '⊗', odot: '⊙',
+  Gamma: 'Γ', Delta: 'Δ', Theta: 'Θ', Lambda: 'Λ', Xi: 'Ξ', Pi: 'Π', Sigma: 'Σ', Upsilon: 'Υ', Phi: 'Φ', Psi: 'Ψ', Omega: 'Ω' })
+const TEX_SYM = nullMap({ times: '×', cdot: '⋅', div: '÷', pm: '±', mp: '∓', ast: '∗', star: '⋆', circ: '∘', bullet: '∙', oplus: '⊕', ominus: '⊖', otimes: '⊗', odot: '⊙',
   leq: '≤', le: '≤', geq: '≥', ge: '≥', neq: '≠', ne: '≠', approx: '≈', equiv: '≡', sim: '∼', simeq: '≃', cong: '≅', propto: '∝', ll: '≪', gg: '≫', prec: '≺', succ: '≻',
   to: '→', rightarrow: '→', leftarrow: '←', gets: '←', leftrightarrow: '↔', Rightarrow: '⇒', Leftarrow: '⇐', Leftrightarrow: '⇔', implies: '⟹', iff: '⟺', mapsto: '↦',
   uparrow: '↑', downarrow: '↓', longrightarrow: '⟶', longleftarrow: '⟵',
@@ -13,19 +13,19 @@ const TEX_SYM = { times: '×', cdot: '⋅', div: '÷', pm: '±', mp: '∓', ast:
   forall: '∀', exists: '∃', nexists: '∄', perp: '⊥', parallel: '∥', mid: '∣', angle: '∠', triangle: '△', therefore: '∴', because: '∵',
   cdots: '⋯', ldots: '…', dots: '…', vdots: '⋮', ddots: '⋱', prime: '′', colon: ':',
   langle: '⟨', rangle: '⟩', lfloor: '⌊', rfloor: '⌋', lceil: '⌈', rceil: '⌉', lbrace: '{', rbrace: '}', vert: '|', Vert: '‖', backslash: '\\',
-  '{': '{', '}': '}', '|': '‖', '%': '%', '$': '$', '#': '#', '&': '&', _: '_' }
+  '{': '{', '}': '}', '|': '‖', '%': '%', '$': '$', '#': '#', '&': '&', _: '_' })
 const TEX_FENCE = new Set(['langle', 'rangle', 'lfloor', 'rfloor', 'lceil', 'rceil', 'lbrace', 'rbrace', 'vert', 'Vert', '{', '}', '|'])
-const TEX_ID = { infty: '∞', partial: '∂', nabla: '∇', emptyset: '∅', varnothing: '∅', hbar: 'ℏ', ell: 'ℓ', Re: 'ℜ', Im: 'ℑ', aleph: 'ℵ', imath: 'ı', jmath: 'ȷ', degree: '°' }
-const TEX_BIG = { sum: '∑', prod: '∏', coprod: '∐', int: '∫', iint: '∬', iiint: '∭', oint: '∮', bigcup: '⋃', bigcap: '⋂', bigoplus: '⨁', bigotimes: '⨂', bigvee: '⋁', bigwedge: '⋀' }
+const TEX_ID = nullMap({ infty: '∞', partial: '∂', nabla: '∇', emptyset: '∅', varnothing: '∅', hbar: 'ℏ', ell: 'ℓ', Re: 'ℜ', Im: 'ℑ', aleph: 'ℵ', imath: 'ı', jmath: 'ȷ', degree: '°' })
+const TEX_BIG = nullMap({ sum: '∑', prod: '∏', coprod: '∐', int: '∫', iint: '∬', iiint: '∭', oint: '∮', bigcup: '⋃', bigcap: '⋂', bigoplus: '⨁', bigotimes: '⨂', bigvee: '⋁', bigwedge: '⋀' })
 const TEX_FN = new Set(['sin', 'cos', 'tan', 'cot', 'sec', 'csc', 'arcsin', 'arccos', 'arctan', 'sinh', 'cosh', 'tanh', 'log', 'ln', 'lg', 'exp', 'det', 'dim', 'ker', 'deg', 'arg', 'gcd', 'hom', 'Pr'])
 const TEX_LIMFN = new Set(['lim', 'max', 'min', 'sup', 'inf', 'limsup', 'liminf', 'argmax', 'argmin'])
-const TEX_ACCENT = { hat: '^', widehat: '^', bar: '¯', overline: '¯', vec: '→', overrightarrow: '→', dot: '˙', ddot: '¨', tilde: '~', widetilde: '~', check: 'ˇ', breve: '˘' }
-const TEX_SPACE = { ',': '0.167em', ':': '0.222em', '>': '0.222em', ';': '0.278em', '!': '-0.167em', ' ': '0.25em', quad: '1em', qquad: '2em' }
-const TEX_ENV = { matrix: ['', ''], pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'], cases: ['{', ''] }
+const TEX_ACCENT = nullMap({ hat: '^', widehat: '^', bar: '¯', overline: '¯', vec: '→', overrightarrow: '→', dot: '˙', ddot: '¨', tilde: '~', widetilde: '~', check: 'ˇ', breve: '˘' })
+const TEX_SPACE = nullMap({ ',': '0.167em', ':': '0.222em', '>': '0.222em', ';': '0.278em', '!': '-0.167em', ' ': '0.25em', quad: '1em', qquad: '2em' })
+const TEX_ENV = nullMap({ matrix: ['', ''], pmatrix: ['(', ')'], bmatrix: ['[', ']'], Bmatrix: ['{', '}'], vmatrix: ['|', '|'], Vmatrix: ['‖', '‖'], cases: ['{', ''] })
 const TEX_IGNORE = new Set(['displaystyle', 'textstyle', 'scriptstyle', 'scriptscriptstyle', 'limits', 'nolimits', 'nonumber', 'notag', 'hline', 'rm', 'it', 'bf'])
 const TEX_SIZED = new Set(['big', 'Big', 'bigg', 'Bigg', 'bigl', 'bigr', 'Bigl', 'Bigr', 'biggl', 'biggr', 'Biggl', 'Biggr', 'bigm', 'Bigm'])
 function texAlphabet(kind, s) {
-  const BB = { C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' }, CAL = { B: 'ℬ', E: 'ℰ', F: 'ℱ', H: 'ℋ', I: 'ℐ', L: 'ℒ', M: 'ℳ', R: 'ℛ' }, FRAK = { C: 'ℭ', H: 'ℌ', I: 'ℑ', R: 'ℜ', Z: 'ℨ' }
+  const BB = nullMap({ C: 'ℂ', H: 'ℍ', N: 'ℕ', P: 'ℙ', Q: 'ℚ', R: 'ℝ', Z: 'ℤ' }), CAL = nullMap({ B: 'ℬ', E: 'ℰ', F: 'ℱ', H: 'ℋ', I: 'ℐ', L: 'ℒ', M: 'ℳ', R: 'ℛ' }), FRAK = nullMap({ C: 'ℭ', H: 'ℌ', I: 'ℑ', R: 'ℜ', Z: 'ℨ' })
   const [ex, up, low] = kind === 'mathbb' ? [BB, 0x1D538, 0x1D552] : kind === 'mathfrak' ? [FRAK, 0x1D504, 0x1D51E] : [CAL, 0x1D49C, 0x1D4B6]
   return Array.from(s).map((c) => ex[c] || (/[A-Z]/.test(c) ? String.fromCodePoint(up + c.charCodeAt(0) - 65) : /[a-z]/.test(c) ? String.fromCodePoint(low + c.charCodeAt(0) - 97) : c)).join('')
 }
@@ -43,8 +43,10 @@ function texTokens(src) {
 /** TeX 원문 → MathML 문자열(<math>…</math>). display: 블록 수식이면 true. 원문은 <annotation>에 남긴다. */
 function texToMathML(src, display = false) {
   src = str(src)
+  if (src.length > 20000) return `<math${display ? ' display="block"' : ''}><mtext class="tex-err">TeX too long</mtext></math>`
   const toks = texTokens(src), esc = escapeHtml, EMPTY = '<mrow></mrow>'
-  let i = 0
+  if (toks.length > 5000) return `<math${display ? ' display="block"' : ''}><mtext class="tex-err">TeX too complex</mtext></math>`
+  let i = 0, _td = 0
   const peek = () => toks[i]
   const skipSp = () => { while (toks[i] && toks[i].t === 'sp') i++ }
   const isCh = (tk, c) => !!tk && tk.t === 'ch' && tk.v === c
@@ -53,24 +55,29 @@ function texToMathML(src, display = false) {
   const fence = (d) => (d ? `<mo fence="true" stretchy="true">${esc(d)}</mo>` : '')
   /** stop(토큰)이 참이 되거나 끝날 때까지의 식들 */
   const seq = (stop) => {
+    if (++_td > 48) { _td--; return [] }
     const out = []
-    for (;;) {
-      skipSp()
-      const tk = peek()
-      if (!tk || stop(tk)) break
-      out.push(scripted())
-    }
+    try {
+      for (;;) {
+        skipSp()
+        const tk = peek()
+        if (!tk || stop(tk)) break
+        out.push(scripted())
+      }
+    } finally { _td-- }
     return out
   }
-  /** { … } 묶음 또는 토큰 하나 */
   const group = () => {
-    skipSp()
-    if (!peek()) return EMPTY
-    if (!isCh(peek(), '{')) return atom()
-    i++
-    const list = seq((tk) => isCh(tk, '}'))
-    if (isCh(peek(), '}')) i++
-    return row(list)
+    if (++_td > 48) { _td--; return EMPTY }
+    try {
+      skipSp()
+      if (!peek()) return EMPTY
+      if (!isCh(peek(), '{')) return atom()
+      i++
+      const list = seq((tk) => isCh(tk, '}'))
+      if (isCh(peek(), '}')) i++
+      return row(list)
+    } finally { _td-- }
   }
   /** { … } 안의 글자 그대로 (\text, 환경 이름) */
   const rawGroup = () => {
@@ -95,6 +102,8 @@ function texToMathML(src, display = false) {
   }
   /** 식 하나와 그 뒤의 첨자(_ ^ ') */
   const scripted = () => {
+    if (++_td > 48) { _td--; if (peek()) i++; return EMPTY }
+    try {
     skipSp()
     const head = peek()
     const base = atom()
@@ -115,7 +124,8 @@ function texToMathML(src, display = false) {
     if (sub != null && sup != null) out = limits ? `<munderover>${base}${sub}${sup}</munderover>` : `<msubsup>${base}${sub}${sup}</msubsup>`
     else if (sub != null) out = limits ? `<munder>${base}${sub}</munder>` : `<msub>${base}${sub}</msub>`
     else if (sup != null) out = limits ? `<mover>${base}${sup}</mover>` : `<msup>${base}${sup}</msup>`
-    return TEX_FN.has(cmd) || TEX_LIMFN.has(cmd) ? out + '<mspace width="0.167em"></mspace>' : out // 함수 이름 뒤의 좁은 틈
+    return TEX_FN.has(cmd) || TEX_LIMFN.has(cmd) ? out + '<mspace width="0.167em"></mspace>' : out
+    } finally { _td-- }
   }
   const atom = () => {
     skipSp()
@@ -134,13 +144,13 @@ function texToMathML(src, display = false) {
     return `<mo>${esc(c)}</mo>`
   }
   const command = (n) => {
-    if (TEX_GREEK[n]) return `<mi${/^[A-Z]/.test(n) ? ' mathvariant="normal"' : ''}>${TEX_GREEK[n]}</mi>`
-    if (TEX_ID[n]) return `<mi mathvariant="normal">${TEX_ID[n]}</mi>`
-    if (TEX_BIG[n]) return `<mo${display ? ' movablelimits="false"' : ''}>${TEX_BIG[n]}</mo>`
+    if (TEX_GREEK[n]) return `<mi${/^[A-Z]/.test(n) ? ' mathvariant="normal"' : ''}>${esc(TEX_GREEK[n])}</mi>`
+    if (TEX_ID[n]) return `<mi mathvariant="normal">${esc(TEX_ID[n])}</mi>`
+    if (TEX_BIG[n]) return `<mo${display ? ' movablelimits="false"' : ''}>${esc(TEX_BIG[n])}</mo>`
     if (TEX_SYM[n] !== undefined) return `<mo${TEX_FENCE.has(n) ? ' stretchy="false"' : ''}>${esc(TEX_SYM[n])}</mo>`
-    if (TEX_FN.has(n) || TEX_LIMFN.has(n)) return `<mi mathvariant="normal">${n}</mi>`
-    if (TEX_SPACE[n] !== undefined) return `<mspace width="${TEX_SPACE[n]}"></mspace>`
-    if (TEX_ACCENT[n]) return `<mover accent="true">${group()}<mo stretchy="${/^(wide|over)/.test(n)}">${TEX_ACCENT[n]}</mo></mover>`
+    if (TEX_FN.has(n) || TEX_LIMFN.has(n)) return `<mi mathvariant="normal">${esc(n)}</mi>`
+    if (TEX_SPACE[n] !== undefined) return `<mspace width="${esc(TEX_SPACE[n])}"></mspace>`
+    if (TEX_ACCENT[n]) return `<mover accent="true">${group()}<mo stretchy="${/^(wide|over)/.test(n)}">${esc(TEX_ACCENT[n])}</mo></mover>`
     if (TEX_IGNORE.has(n)) return ''
     if (TEX_SIZED.has(n)) return `<mo stretchy="false">${esc(delim())}</mo>`
     switch (n) {

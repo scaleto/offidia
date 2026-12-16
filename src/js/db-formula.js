@@ -38,8 +38,12 @@ function fxTokens(src) {
   return out
 }
 function fxParse(src) {
+  src = str(src)
+  if (src.length > 8000) fxFail(tt('식이 너무 깁니다'))
   const toks = fxTokens(src)
-  let k = 0
+  if (toks.length > 2000) fxFail(tt('식이 너무 복잡합니다'))
+  let k = 0, _d = 0
+  const enter = () => { if (++_d > 64) fxFail(tt('식이 너무 깊습니다')) }
   const isOp = (v) => !!toks[k] && toks[k].t === 'op' && toks[k].v === v
   const where = () => ' (' + (toks[k] ? tt('{pos}번째 글자 “{tok}” 근처', { pos: toks[k].at + 1, tok: toks[k].v }) : tt('식의 끝')) + ')'
   const eat = (v) => { if (!isOp(v)) fxFail(tt('“{tok}”가 필요합니다', { tok: v }) + where()); k++ }
@@ -51,6 +55,8 @@ function fxParse(src) {
     return a
   }
   function primary() {
+    enter()
+    try {
     const t = toks[k]
     if (!t) fxFail(tt('식이 끝나지 않았습니다'))
     k++
@@ -63,6 +69,7 @@ function fxParse(src) {
     }
     k--
     fxFail(tt('여기에 올 수 없는 “{tok}”', { tok: t.v }) + where())
+    } finally { _d-- }
   }
   function postfix() { // a.함수(b) = 함수(a, b)
     let a = primary()
@@ -76,12 +83,15 @@ function fxParse(src) {
     return a
   }
   function unary() {
-    if (isOp('-')) { k++; return ['neg', unary()] }
-    if (isOp('+')) { k++; return unary() }
-    if (isOp('!') || (toks[k] && toks[k].t === 'id' && toks[k].v.toLowerCase() === 'not')) { k++; return ['not', unary()] }
-    const a = postfix()
-    if (isOp('^')) { k++; return ['bin', '^', a, unary()] }
-    return a
+    enter()
+    try {
+      if (isOp('-')) { k++; return ['neg', unary()] }
+      if (isOp('+')) { k++; return unary() }
+      if (isOp('!') || (toks[k] && toks[k].t === 'id' && toks[k].v.toLowerCase() === 'not')) { k++; return ['not', unary()] }
+      const a = postfix()
+      if (isOp('^')) { k++; return ['bin', '^', a, unary()] }
+      return a
+    } finally { _d-- }
   }
   const level = (next, ops, words = {}) => () => {
     let a = next()
@@ -100,12 +110,15 @@ function fxParse(src) {
   const and = level(eq, ['&&'], { and: '&&' })
   const or = level(and, ['||'], { or: '||' })
   function cond() {
-    const a = or()
-    if (!isOp('?')) return a
-    k++
-    const b = cond()
-    eat(':')
-    return ['if', a, b, cond()]
+    enter()
+    try {
+      const a = or()
+      if (!isOp('?')) return a
+      k++
+      const b = cond()
+      eat(':')
+      return ['if', a, b, cond()]
+    } finally { _d-- }
   }
   const ast = cond()
   if (k < toks.length) fxFail(tt('여기에 올 수 없는 “{tok}”', { tok: toks[k].v }) + where())
@@ -203,7 +216,7 @@ function fxBin(op, x, y, cx) {
   if (op === '||') return fxBool(fxEval(x, cx)) || fxBool(fxEval(y, cx))
   const a = fxEval(x, cx), b = fxEval(y, cx)
   switch (op) {
-    case '+': return typeof a === 'string' || typeof b === 'string' || Array.isArray(a) || Array.isArray(b) ? fxStr(a) + fxStr(b) : fxNum(a) + fxNum(b)
+    case '+': return typeof a === 'string' || typeof b === 'string' || Array.isArray(a) || Array.isArray(b) ? (fxStr(a) + fxStr(b)).slice(0, FX_STR_MAX) : fxNum(a) + fxNum(b)
     case '-': return fxNum(a) - fxNum(b)
     case '*': return fxNum(a) * fxNum(b)
     case '/': return fxNum(a) / fxNum(b)
@@ -273,11 +286,17 @@ function fxFormatDate(d, fmt) {
   const T = { YYYY: d.getFullYear(), YY: pad2(d.getFullYear() % 100), MMMM: fxMonthLong(Mo), MMM: fmtMonth(Mo), MM: pad2(Mo), M: Mo,
     DD: pad2(d.getDate()), D: d.getDate(), dddd: fmtDow(W, 'long'), ddd: fmtDow(W, 'short'), dd: fmtDow(W, 'short'), d: W,
     HH: pad2(H), H, hh: pad2(H % 12 || 12), h: H % 12 || 12, mm: pad2(d.getMinutes()), m: d.getMinutes(), ss: pad2(d.getSeconds()), s: d.getSeconds(), A: H < 12 ? 'AM' : 'PM', a: H < 12 ? 'am' : 'pm' }
-  return fmt.replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|A|a/g, (t, lit) => (lit != null ? lit : String(T[t])))
+  return fmt.slice(0, FX_STR_MAX).replace(/\[([^\]]*)\]|YYYY|YY|MMMM|MMM|MM|M|DD|D|dddd|ddd|dd|d|HH|H|hh|h|mm|m|ss|s|A|a/g, (t, lit) => (lit != null ? lit : String(T[t]))).slice(0, FX_STR_MAX)
 }
-function fxRe(v, flags = '') { const s = fxStr(v); try { return new RegExp(s, flags) } catch { return new RegExp(s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags) } }
-/** 인자들(목록은 펼쳐서)에서 숫자만 */
-const fxNums = (a) => a.flat(Infinity).filter((v) => v != null && v !== '' && typeof v !== 'boolean').map(fxNum).filter((n) => !Number.isNaN(n))
+const FX_STR_MAX = 100000
+const FX_RE_UNSAFE = /\\[1-9]|\(\?<[=!]|\([^)]*(?:[+*?]|\{\d+,?\d*\})[^)]*\)[+*?{]|([+*])\1/
+function fxRe(v, flags = '') {
+  const s = fxStr(v)
+  const lit = () => new RegExp(s.slice(0, 256).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), flags)
+  if (s.length > 256 || FX_RE_UNSAFE.test(s)) return lit()
+  try { return new RegExp(s, flags) } catch { return lit() }
+}
+const fxNums = (a) => a.flat(8).slice(0, 5000).filter((v) => v != null && v !== '' && typeof v !== 'boolean').map(fxNum).filter((n) => !Number.isNaN(n))
 const fxList = (v) => (Array.isArray(v) ? v : v == null || v === '' ? [] : [v])
 const fxRound = (x, d = 0) => { const f = Math.pow(10, Math.max(-10, Math.min(10, Math.trunc(d)))); return Math.round((x + Number.EPSILON) * f) / f }
 const fxDatePart = (fn) => (a) => { const d = fxD(a[0]); return d ? fn(d) : null }
@@ -286,14 +305,14 @@ const FX = Object.assign(Object.create(null), {
   prop: (a, cx) => { const name = fxStr(a[0]), p = cx.dbp.db.props.find((x) => x.name === name); if (!p) fxFail(tt('속성 “{name}”이 없습니다', { name })); return fxProp(cx, p) },
   empty: (a) => fxEmpty(a[0]),
   not: (a) => !fxBool(a[0]),
-  concat: (a) => (a.some(Array.isArray) ? a.flatMap(fxList) : a.map(fxStr).join('')),
-  join: (a) => (Array.isArray(a[0]) ? a[0].map(fxStr).join(a.length > 1 ? fxStr(a[1]) : ', ') : a.slice(1).flatMap(fxList).map(fxStr).join(fxStr(a[0]))),
+  concat: (a) => (a.some(Array.isArray) ? a.flatMap(fxList).slice(0, 5000) : a.map(fxStr).join('').slice(0, FX_STR_MAX)),
+  join: (a) => (Array.isArray(a[0]) ? a[0].slice(0, 5000).map(fxStr).join(a.length > 1 ? fxStr(a[1]) : ', ') : a.slice(1).flatMap(fxList).slice(0, 5000).map(fxStr).join(fxStr(a[0]))).slice(0, FX_STR_MAX),
   format: (a) => fxStr(a[0]),
   length: (a) => (Array.isArray(a[0]) ? a[0].length : [...fxStr(a[0])].length),
   contains: (a) => (Array.isArray(a[0]) && a[0].some((x) => fxStr(x) === fxStr(a[1]))) || fxStr(a[0]).includes(fxStr(a[1])),
-  test: (a) => fxRe(a[1]).test(fxStr(a[0])),
-  replace: (a) => fxStr(a[0]).replace(fxRe(a[1]), fxStr(a[2])),
-  replaceall: (a) => fxStr(a[0]).replace(fxRe(a[1], 'g'), fxStr(a[2])),
+  test: (a) => fxRe(a[1]).test(fxStr(a[0]).slice(0, FX_STR_MAX)),
+  replace: (a) => fxStr(a[0]).slice(0, FX_STR_MAX).replace(fxRe(a[1]), fxStr(a[2]).slice(0, FX_STR_MAX)).slice(0, FX_STR_MAX),
+  replaceall: (a) => fxStr(a[0]).slice(0, FX_STR_MAX).replace(fxRe(a[1], 'g'), fxStr(a[2]).slice(0, FX_STR_MAX)).slice(0, FX_STR_MAX),
   lower: (a) => fxStr(a[0]).toLowerCase(),
   upper: (a) => fxStr(a[0]).toUpperCase(),
   trim: (a) => fxStr(a[0]).trim(),
@@ -345,6 +364,9 @@ const FX_HELP = [
   [tt('formatDate(날짜, "YYYY-MM-DD")'), tt('날짜를 글자로')], [tt('dateStart(날짜)'), tt('기간의 시작')], [tt('dateEnd(날짜)'), tt('기간의 끝')], [tt('year(날짜)'), tt('연 · month · date · day(요일 0~6) · hour · minute')],
 ]
 function fxEval(n, cx) {
+  const bud = cx._b || (cx._b = { steps: 0, depth: 0 })
+  if (++bud.steps > 10000 || ++bud.depth > 64) fxFail(tt('식이 너무 복잡합니다'))
+  try {
   switch (n[0]) {
     case 'lit': return n[1]
     case 'name': {
@@ -369,6 +391,7 @@ function fxEval(n, cx) {
     }
   }
   return null
+  } finally { bud.depth-- }
 }
 /** prop("…")가 돌려주는 값: 속성 유형 → 수식 값 */
 function fxProp(cx, p) {

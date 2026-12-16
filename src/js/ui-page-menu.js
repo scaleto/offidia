@@ -31,7 +31,7 @@ const pageUrl = (id) => location.href.split('#')[0] + '#p/' + encodeURIComponent
 /** 지금 페이지를 새 창으로(탭이 아니라 창). 지금 창과 같은 크기로 조금 비껴 연다. */
 function openPageWindow() {
   const at = (n) => Math.max(0, Math.round(n))
-  window.open(pageUrl(S.pageId), '_blank', `noopener,popup,width=${at(innerWidth)},height=${at(innerHeight)},left=${at(screenX + 32)},top=${at(screenY + 32)}`)
+  window.open(pageUrl(S.pageId), '_blank', `noopener,noreferrer,popup,width=${at(innerWidth)},height=${at(innerHeight)},left=${at(screenX + 32)},top=${at(screenY + 32)}`)
 }
 /** 팝오버를 붙일 자리: 사이드바에 그 페이지의 줄이 보이면 그 줄, 아니면 메뉴를 연 자리. */
 function pageAnchor(id, anchor) {
@@ -48,7 +48,7 @@ function pageMenuExtra(id, anchor) {
     edit && { label: tt('옮기기'), icon: '↪', hint: tt('다른 페이지 아래로'), action: () => openMovePop(id, pageAnchor(id, anchor)) },
     edit && { label: isFav(p) ? tt('즐겨찾기에서 제거') : tt('즐겨찾기에 추가'), icon: isFav(p) ? '★' : '☆', action: () => toggleFav(id) },
     { label: tt('링크 복사'), icon: '🔗', action: () => copyText(pageUrl(id), tt('페이지 링크를 복사했습니다')) },
-    { label: tt('새 탭에서 열기'), icon: '↗', action: () => window.open(pageUrl(id), '_blank', 'noopener') },
+    { label: tt('새 탭에서 열기'), icon: '↗', action: () => window.open(pageUrl(id), '_blank', 'noopener,noreferrer') },
     { label: tt('내보내기…'), icon: 'upload', hint: 'Markdown · HTML · PDF', action: () => openExportDialog(id) }, // 이 페이지(와 하위 페이지)를 파일로
   ].filter(Boolean)
 }
@@ -90,6 +90,7 @@ function movePageUnder(id, parentId) {
     pages.splice(pages.indexOf(p), 1)
     p.parent = t ? t.id : null
     pages.push(p)
+    invalidatePageIndex()
     p.updated = nowIso()
     const d = p.parent !== from && dbPageOf(p.parent)
     if (d) afterRowInsert(d, p) // 데이터베이스 안으로 옮겨 행이 됐다: ID 번호를 매긴다

@@ -102,8 +102,12 @@ function bindBlockEvents() {
 // 블록을 지우거나 옮긴 뒤에는 이 모양이 깨질 수 있어, 구조를 바꾸는 모든 변경(commit) 뒤와 문서를 읽을 때 바로잡는다:
 // 빈 열은 지우고, 열이 하나만 남으면 다단을 풀고, 다단 밖에 홀로 남은 열 표시는 걷어낸다.
 function tidyColumns(blocks) {
-  if (!blocks.some((b) => b.type === 'columns' || b.type === 'column')) return
-  for (let guard = 0; guard < 200 && tidyColumnsPass(blocks); guard++) { /* 고칠 것이 없을 때까지 */ }
+  let has = false
+  for (let i = 0; i < blocks.length; i++) { const t = blocks[i].type; if (t === 'columns' || t === 'column') { has = true; break } }
+  if (!has) return false
+  for (let guard = 0; guard < 200 && tidyColumnsPass(blocks); guard++) {}
+  for (let i = 0; i < blocks.length; i++) { const t = blocks[i].type; if (t === 'columns' || t === 'column') return true }
+  return false
 }
 function tidyColumnsPass(blocks) {
   const parentOf = (i) => { const ind = indentOf(blocks[i]); for (let j = i - 1; j >= 0; j--) if (indentOf(blocks[j]) < ind) return blocks[j]; return null }

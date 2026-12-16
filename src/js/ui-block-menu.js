@@ -130,8 +130,9 @@ function afterBlocksMoved(from, to, moved) {
   if (!from || !to || from === to) return
   for (const b of moved) {
     const c = pageById(b.type === 'page' ? b.page : b.type === 'database' && !Array.isArray(b.views) ? b.db : '') // 링크된 보기는 원본 DB를 데려가지 않는다
-    if (c && c.parent === from.id && c.id !== to.id && !pageDescendants(c.id).includes(to)) c.parent = to.id
+    if (c && c.parent === from.id && c.id !== to.id && !pageDescendants(c.id).includes(to)) { c.parent = to.id; invalidatePageIndex() }
   }
+  if (moved.some((b) => b.type === 'columns' || b.type === 'column')) _colsDirty = true
   cmMoveThreads(from, to, moved)
 }
 /** 블록 메뉴 "옮기기": 페이지를 찾아 고르면 고른 블록(하위 블록 포함)을 그 페이지 끝으로 옮긴다. */

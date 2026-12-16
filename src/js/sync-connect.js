@@ -89,7 +89,7 @@ async function adopt(handle, interactive, trusted = false, own = false) {
   disconnect(false)
   if (!handle.cloud) cloudForget() // 저장 대상은 하나: 로컬 파일을 고르면 다음에 열 때도 클라우드가 아니라 이 파일에 잇는다
   F.handle = handle
-  F.shell = r.shell
+  F.shell = safeAdoptedShell(r, handle)
   F.stamp = F.seen = stampOf(file)
   F.lastBody = block
   F.lastAssets = r.assets

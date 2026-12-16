@@ -67,8 +67,8 @@ function aiTame(list, ctx) {
   for (const b of list) {
     if (b.type === 'button') for (const a of b.actions || []) if (a.type === 'insert' && Array.isArray(a.blocks)) aiTame(a.blocks, ctx)
     if (b.type !== 'image' && !MEDIA_TYPES.has(b.type)) continue
-    const urls = [b.src, b.url, b.thumb].filter((u) => typeof u === 'string' && /^https?:/i.test(u))
-    if (urls.every(ok)) continue
+    const urls = [b.src, b.url, b.thumb].filter((u) => typeof u === 'string' && /^https?:/i.test(urlSchemeCheck(cleanUrlRaw(u)))).map((u) => cleanUrlRaw(u))
+    if (urls.every((u) => !CTL_RE.test(u) && ok(u))) continue
     const href = safeHref(str(b.src) || str(b.url)), label = htmlToText(b.caption || '') || str(b.title) || str(b.name) || href || tt('링크')
     for (const k of Object.keys(b)) if (k !== 'id' && k !== 'indent') delete b[k]
     b.type = 'p'
@@ -149,12 +149,14 @@ function aiReparent(p, parent, after = null) {
   const moving = [p, ...pageDescendants(p.id)].filter((q, i, l) => l.indexOf(q) === i)
   for (const q of moving) pages.splice(pages.indexOf(q), 1)
   p.parent = parent ? parent.id : null
+  invalidatePageIndex()
   const sibs = pages.filter((q) => (q.parent || null) === p.parent)
   let at
   if (after) { const d = pageDescendants(after.id); at = pages.indexOf(d.length ? d[d.length - 1] : after) + 1 }
   else if (sibs.length) { const last = sibs[sibs.length - 1], d = pageDescendants(last.id); at = pages.indexOf(d.length ? d[d.length - 1] : last) + 1 }
   else at = parent ? pages.indexOf(parent) + 1 : pages.length
   pages.splice(at, 0, ...moving)
+  invalidatePageIndex()
   if (parent) { S.expanded.add(parent.id); lsSet(expandKey(), [...S.expanded]) }
 }
 /** read_page에 보일 페이지 설정(기본값이 아닌 것만) */
@@ -559,17 +561,18 @@ const AI_TOOLS = [
       }
       if (typeof a.title === 'string') { set.title = a.title.trim().slice(0, 300); if (set.title !== p.title) bits.push(tt('이름 → {name}', { name: `“${aiClip(set.title || tt('제목 없음'), 40)}”` })) }
       if (typeof a.icon === 'string') {
-        const v = a.icon.trim(), img = /^https?:/i.test(v) ? v : v.startsWith('asset:') && S.doc.assets[v.slice(6)] ? v : ''
+        const v = cleanUrlRaw(a.icon), vc = urlSchemeCheck(v), img = /^https?:/i.test(vc) ? httpUrl(v) : /^asset:[\w.-]+$/.test(v) && safeKey(v.slice(6)) && Object.hasOwn(S.doc.assets, v.slice(6)) ? v : ''
+        if (/^https?:/i.test(vc) && !img) throw aiErr('Invalid icon image URL.')
         if (img && /^https?:/i.test(img) && !aiAllowedUrls(ctx.chat).has(img)) throw aiErr('The icon image must be a link the user gave in this chat or one already in the notes.')
         set.icon = img || aiIcon(v)
         if (v && !set.icon) throw aiErr('icon must be a single emoji or an image link.')
         bits.push(tt('아이콘 → {icon}', { icon: img ? tt('이미지') : set.icon || tt('없음') }))
       }
       if (typeof a.cover === 'string') {
-        const v = a.cover.trim()
+        const v = cleanUrlRaw(a.cover), vc = urlSchemeCheck(v)
         if (v.startsWith('preset:')) { if (!COVER_PRESETS[v.slice(7)]) throw aiErr(`Unknown cover preset. Presets: ${Object.keys(COVER_PRESETS).join(', ')}.`) }
-        else if (/^https?:/i.test(v)) { if (!aiAllowedUrls(ctx.chat).has(v)) throw aiErr('The cover image must be a link the user gave in this chat or one already in the notes; otherwise use a preset.') }
-        else if (v.startsWith('asset:')) { if (!S.doc.assets[v.slice(6)]) throw aiErr('No such image in this file.') }
+        else if (/^https?:/i.test(vc)) { const hu = httpUrl(v); if (!hu || !aiAllowedUrls(ctx.chat).has(hu)) throw aiErr('The cover image must be a link the user gave in this chat or one already in the notes; otherwise use a preset.') }
+        else if (v.startsWith('asset:')) { if (!/^asset:[\w.-]+$/.test(v) || !safeKey(v.slice(6)) || !Object.hasOwn(S.doc.assets, v.slice(6))) throw aiErr('No such image in this file.') }
         else if (v) throw aiErr('cover must be "preset:NAME", an image link, or "".')
         set.cover = v
         bits.push(v ? tt('커버 → {cover}', { cover: v.startsWith('preset:') ? v.slice(7) : tt('이미지') }) : tt('커버 없앰'))
@@ -631,7 +634,7 @@ const AI_TOOLS = [
             aiReparent(p, parent, after)
             if (!after && a.position === 'first') {
               const sibs = S.doc.pages.filter((q) => (q.parent || null) === (p.parent || null) && q !== p)
-              if (sibs.length) { const moving = [p, ...pageDescendants(p.id)]; const pages = S.doc.pages; for (const q of moving) pages.splice(pages.indexOf(q), 1); pages.splice(pages.indexOf(sibs[0]), 0, ...moving) }
+              if (sibs.length) { const moving = [p, ...pageDescendants(p.id)]; const pages = S.doc.pages; for (const q of moving) pages.splice(pages.indexOf(q), 1); pages.splice(pages.indexOf(sibs[0]), 0, ...moving); invalidatePageIndex() }
             }
             const d = p.parent !== was && dbPageOf(p.parent)
             if (d) { if (!isObj(p.props)) p.props = {}; afterRowInsert(d, p) } // 데이터베이스 안으로: 행이 된다(ID 번호 · 양방향 관계)
@@ -705,7 +708,7 @@ const AI_TOOLS = [
     },
   },
 ]
-const AI_TOOL = Object.fromEntries(AI_TOOLS.map((t) => [t.name, t]))
+const AI_TOOL = Object.assign(Object.create(null), Object.fromEntries(AI_TOOLS.map((t) => [t.name, t])))
 /** 도구를 더한다(ai-agent-db.js). 순서대로 모델에 보인다 */
 function aiAddTools(list) { for (const t of list) { AI_TOOLS.push(t); AI_TOOL[t.name] = t } }
 const aiToolIcon = (name) => (AI_TOOL[name] && AI_TOOL[name].icon) || 'sparkles'

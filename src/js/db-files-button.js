@@ -3,12 +3,17 @@ const FILE_MAX = 15 * 1024 * 1024 // 파일에 담는 한도. 더 큰 파일은 
 const FILE_IMG_EXT = /\.(png|jpe?g|gif|webp|svg|avif|bmp|ico)(?:[?#].*)?$/i
 const SAFE_OPEN = /^(image\/(png|jpeg|gif|webp|avif|bmp)|application\/pdf|text\/plain|audio\/|video\/)/i // 새 탭에서 바로 열어도 되는 형식. 나머지는 내려받는다.
 function safeFileSrc(v) {
-  v = str(v).trim()
+  const raw = str(v)
+  if (CTL_RE.test(raw)) return ''
+  v = raw.trim()
   if (!v) return ''
-  if (/^asset:[\w.-]+$/.test(v) || /^(https?|file):/i.test(v)) return v
-  if (/^[a-z]:[\\/]/i.test(v)) return 'file:///' + v.replace(/\\/g, '/') // C:\…
-  if (/^[a-z][\w+.-]*:/i.test(v)) return '' // javascript:, data: … 차단
-  return v // 상대 경로 (HTML 파일 옆의 파일)
+  const c = urlSchemeCheck(v)
+  if (c.startsWith('//')) return ''
+  if (/^asset:[\w.-]+$/.test(v)) return v
+  if (/^(https?|file):/i.test(c) && /^(https?|file):/i.test(v)) return v
+  if (/^[a-z]:[\\/]/i.test(v)) return 'file:///' + v.replace(/\\/g, '/')
+  if (/^[a-z][\w+.-]*:/i.test(c)) return ''
+  return v
 }
 function fileNameOf(src) {
   if (src.startsWith('asset:')) return tt('파일')
@@ -48,19 +53,20 @@ async function openFile(f) {
   const href = fileHref(f)
   if (!href) { toast(tt('파일을 찾을 수 없습니다')); return }
   if (isImageFile(f)) return showImage(href, f.name)
-  if (!f.src.startsWith('asset:')) { window.open(href, '_blank', 'noopener'); return }
+  if (!f.src.startsWith('asset:')) { window.open(href, '_blank', 'noopener,noreferrer'); return }
   const m = /^data:([^;,]*)/.exec(href)
   if (!m || !SAFE_OPEN.test(m[1])) return downloadFile(f)
   try {
-    const url = URL.createObjectURL(await (await fetch(href)).blob())
-    window.open(url, '_blank')
+    const bl = await (await fetch(href)).blob()
+    const url = URL.createObjectURL(new Blob([bl], { type: m[1].toLowerCase() }))
+    window.open(url, '_blank', 'noopener,noreferrer')
     setTimeout(() => URL.revokeObjectURL(url), 60000)
   } catch { downloadFile(f) }
 }
 function downloadFile(f) {
   const href = fileHref(f)
   if (!href) { toast(tt('파일을 찾을 수 없습니다')); return }
-  const a = h('a', { href, download: f.name || tt('파일'), target: '_blank', rel: 'noopener' })
+  const a = h('a', { href, download: f.name || tt('파일'), target: '_blank', rel: 'noopener noreferrer' })
   document.body.append(a)
   a.click()
   a.remove()

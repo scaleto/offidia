@@ -64,7 +64,7 @@ function showTip(el, html) {
   hideTip()
   if (!el.isConnected) return
   tipEl = h('div', { class: 'hint-tip', role: 'tooltip' })
-  tipEl.innerHTML = html
+  tipEl.innerHTML = sanitizeInline(html)
   document.body.append(tipEl)
   const r = el.getBoundingClientRect(), w = tipEl.offsetWidth, ht = tipEl.offsetHeight
   const top = r.bottom + 8 + ht > innerHeight - 8 ? r.top - ht - 8 : r.bottom + 8

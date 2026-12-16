@@ -7,24 +7,39 @@ function validColor(c) {
   return COLOR_NAMES.includes(c.endsWith('_bg') ? c.slice(0, -3) : c) ? c : null
 }
 const INLINE_OK = new Set(['B', 'I', 'U', 'S', 'CODE', 'A', 'MARK', 'BR', 'SPAN'])
-const RENAME = { STRONG: 'B', EM: 'I', STRIKE: 'S', DEL: 'S', INS: 'U' }
+const RENAME = nullMap({ STRONG: 'B', EM: 'I', STRIKE: 'S', DEL: 'S', INS: 'U' })
 const DROP = new Set(['SCRIPT', 'STYLE', 'IFRAME', 'OBJECT', 'EMBED', 'TEMPLATE', 'NOSCRIPT', 'META', 'LINK', 'TITLE', 'HEAD',
   'SVG', 'MATH', 'CANVAS', 'VIDEO', 'AUDIO', 'IMG', 'PICTURE', 'INPUT', 'TEXTAREA', 'SELECT', 'BUTTON', 'FORM'])
+const CTL_RE = /[\u0000-\u001f\u007f]/
+const cleanUrlRaw = (v) => str(v).replace(/[\u0000-\u001f\u007f]+/g, '').trim()
+const urlSchemeCheck = (v) => v.replace(/[\u0000-\u0020\u007f]+/g, '')
 function safeHref(v) {
-  v = str(v).trim()
+  const raw = str(v)
+  if (CTL_RE.test(raw)) return null
+  v = raw.trim()
   if (!v) return null
-  if (/^(https?:|mailto:|tel:|#)/i.test(v)) return v
-  if (/^[a-z][\w+.-]*:/i.test(v)) return null // javascript:, data:, vbscript: … 차단
-  if (/^[\w-]+(\.[\w-]+)+(\/|$)/i.test(v)) return 'https://' + v // example.com/…
-  return v // 상대 경로
+  const c = urlSchemeCheck(v)
+  if (c.startsWith('//')) return null
+  if (/^(https?:|mailto:|tel:|#)/i.test(c)) return /^(https?:|mailto:|tel:|#)/i.test(v) ? v : null
+  if (/^[a-z][\w+.-]*:/i.test(c)) return null
+  if (/^[\w-]+(\.[\w-]+)+(\/|$)/i.test(v)) return 'https://' + v
+  return v
 }
 function safeSrc(v) {
-  v = str(v).trim()
-  if (/^(asset:|data:image\/|https?:)/i.test(v)) return v
-  if (/^[a-z][\w+.-]*:/i.test(v)) return ''
-  return v // 상대 경로 (HTML 파일 옆의 이미지)
+  const raw = str(v)
+  if (CTL_RE.test(raw)) return ''
+  v = raw.trim()
+  if (!v) return ''
+  const c = urlSchemeCheck(v)
+  if (c.startsWith('//')) return ''
+  if (/^asset:[\w.-]+$/.test(v)) return v
+  if (/^data:image\/[a-z0-9.+-]+[;,]/i.test(c) && /^data:image\/[a-z0-9.+-]+[;,]/i.test(v)) return v
+  if (/^https?:/i.test(c) && /^https?:/i.test(v)) return v
+  if (/^[a-z][\w+.-]*:/i.test(c)) return ''
+  return v
 }
-function cleanTree(node) {
+function cleanTree(node, depth = 0) {
+  if (depth > 64) { node.textContent = node.textContent; return }
   for (const child of Array.from(node.childNodes)) {
     if (child.nodeType === 3) continue
     if (child.nodeType !== 1) { child.remove(); continue }
@@ -39,7 +54,7 @@ function cleanTree(node) {
       child.replaceWith(el)
       continue
     }
-    cleanTree(child)
+    cleanTree(child, depth + 1)
     const tag = RENAME[child.tagName] || child.tagName
     if (tag === 'TIME') { const t = cleanDateChip(child); if (t) child.replaceWith(t); else child.replaceWith(...child.childNodes); continue } // 날짜 멘션
     if (tag === 'SPAN' && child.hasAttribute('data-person')) { const t = cleanPersonChip(child); if (t) { child.replaceWith(t); continue } } // 사람 멘션

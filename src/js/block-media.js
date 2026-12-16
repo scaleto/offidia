@@ -22,9 +22,11 @@ function validAssetData(v) {
 }
 /** 북마크·임베드 주소: http(s)만. */
 function httpUrl(v) {
-  v = str(v).trim()
+  const raw = str(v)
+  if (CTL_RE.test(raw)) return ''
+  v = raw.trim()
   if (!/^https?:\/\/[^\s<>"']+$/i.test(v)) return ''
-  try { return new URL(v).href ? v : '' } catch { return '' }
+  try { const u = new URL(v); return /^https?:$/.test(u.protocol) ? v : '' } catch { return '' }
 }
 /** 사용자가 친 주소 → http(s) 주소. bare가 참이면 example.com/… 꼴에 https://를 붙인다. */
 function toHttpUrl(v, bare = true) {
@@ -35,10 +37,14 @@ function toHttpUrl(v, bare = true) {
 }
 /** 파일 블록의 src: 자산 · http(s) · 상대 경로. 그 밖의 스킴(javascript:, data:, file: …)은 버린다. */
 function mediaSrc(v) {
-  v = str(v).trim()
-  if (/^asset:/i.test(v)) return v
+  const raw = str(v)
+  if (CTL_RE.test(raw)) return ''
+  v = raw.trim()
+  if (!v) return ''
+  const c = urlSchemeCheck(v)
+  if (/^asset:[\w.-]+$/.test(v)) return v
   if (/^https?:\/\//i.test(v)) return httpUrl(v)
-  if (/^[a-z][\w+.-]*:/i.test(v) || v.startsWith('//') || /[<>"\n]/.test(v)) return ''
+  if (/^[a-z][\w+.-]*:/i.test(c) || c.startsWith('//') || /[<>"']/.test(v)) return ''
   return v
 }
 function mediaDefaults(b, type) {
@@ -56,7 +62,7 @@ function normalizeMedia(out, b) {
     if (t === 'bookmark') {
       out.title = str(b.title).slice(0, 500)
       out.desc = str(b.desc).slice(0, 2000)
-      out.thumb = /^(asset:|https?:\/\/)/i.test(str(b.thumb).trim()) ? str(b.thumb).trim() : ''
+      const _th = cleanUrlRaw(b.thumb); out.thumb = /^asset:[\w.-]+$/.test(_th) ? _th : httpUrl(_th)
     }
   } else {
     out.src = mediaSrc(b.src)
@@ -138,13 +144,33 @@ async function fileToMedia(file) {
   return { src: 'asset:' + key, name, size }
 }
 const blobUrls = new Map()
-/** 자산의 blob: 주소(한 번 만들어 재사용). type을 주면 그 형식으로 못박는다 — 내장 뷰어/다운로드가 엉뚱한 형식으로 열지 않게. */
+function revokeBlobEntry(entry) {
+  if (entry && entry.url) Promise.resolve(entry.url).then((u) => { if (u) URL.revokeObjectURL(u) })
+}
+function pruneBlobUrls(all = false) {
+  for (const [ck, entry] of blobUrls) {
+    const sep = ck.indexOf('|'), key = sep >= 0 ? ck.slice(0, sep) : ck
+    const keep = !all && S.doc && S.doc.assets && Object.hasOwn(S.doc.assets, key) && S.doc.assets[key] === entry.data
+    if (!keep) { blobUrls.delete(ck); revokeBlobEntry(entry) }
+  }
+}
 function assetBlobUrl(key, type) {
   const ck = key + '|' + (type || '')
   const data = assetData(key)
   if (!data) return Promise.resolve('')
   const hit = blobUrls.get(ck)
-  if (hit && hit.data === data) return hit.url
+  if (hit) {
+    if (hit.data === data) return hit.url
+    blobUrls.delete(ck)
+    revokeBlobEntry(hit)
+  }
+  while (blobUrls.size >= 64) {
+    const oldest = blobUrls.keys().next().value
+    if (oldest == null) break
+    const old = blobUrls.get(oldest)
+    blobUrls.delete(oldest)
+    revokeBlobEntry(old)
+  }
   const url = fetch(data).then((r) => r.blob()).catch(() => {
     const bin = atob(data.slice(data.indexOf(',') + 1)), arr = new Uint8Array(bin.length)
     for (let i = 0; i < bin.length; i++) arr[i] = bin.charCodeAt(i)
@@ -217,8 +243,9 @@ async function embedRemoteMedia(id) {
 // -- 임베드: 주소 → 임베드용 주소 --
 // iframe에는 http(s) 주소만 넣고 sandbox를 건다(스크립트·같은 출처는 그 사이트 자신의 것. 이 문서(file:)와는 다른 출처다).
 // 맨 위 창을 다른 곳으로 보내는 권한(allow-top-navigation)은 주지 않는다.
-const EMBED_SANDBOX = 'allow-scripts allow-same-origin allow-popups allow-popups-to-escape-sandbox allow-forms allow-presentation'
-const EMBED_ALLOW = 'fullscreen; picture-in-picture; encrypted-media; clipboard-write'
+const EMBED_SANDBOX_KNOWN = 'allow-scripts allow-same-origin allow-popups allow-forms allow-presentation'
+const EMBED_SANDBOX_GENERIC = 'allow-scripts allow-popups allow-presentation'
+const EMBED_ALLOW = 'fullscreen; picture-in-picture; encrypted-media'
 /** "1h2m3s" · "90" → 초 */
 function parseStart(v) {
   v = str(v)
@@ -241,6 +268,9 @@ function embedInfo(url) {
   let u
   try { u = new URL(url) } catch { return null }
   if (!/^https?:$/.test(u.protocol)) return null
+  if (location.origin && location.origin !== 'null' && u.origin === location.origin) {
+    return { kind: 'link', label: u.hostname.toLowerCase(), icon: '🌐', note: tt('이 페이지와 같은 출처의 주소는 보안상 임베드하지 않습니다.') }
+  }
   const host = u.hostname.toLowerCase().replace(/^www\./, ''), path = u.pathname, q = u.searchParams
   let m
   if (/^(m\.|music\.)?youtube(-nocookie)?\.com$/.test(host) || host === 'youtu.be') {
@@ -412,7 +442,7 @@ function renderEmbed(fig, b, edit) {
     if (img) img.addEventListener('error', () => img.remove())
     frame.append(h('a', { class: 'md-poster', href: b.url, target: '_blank', rel: 'noopener noreferrer', draggable: 'false', title: tt('YouTube에서 열기') },
       img, h('span', { class: 'play' }, svgIcon('play', 'tri')), h('span', { class: 'note' }, tt('YouTube는 로컬 파일에서 페이지 안 재생을 막습니다 — 누르면 새 탭에서 열립니다'))))
-  } else frame.append(keepNode(`${b.id}|embed|${info.src}`, () => h('iframe', { src: info.src, title: tt('{name} 임베드', { name: info.label }), sandbox: EMBED_SANDBOX, allow: EMBED_ALLOW,
+  } else frame.append(keepNode(`${b.id}|embed|${info.src}`, () => h('iframe', { src: info.src, title: tt('{name} 임베드', { name: info.label }), sandbox: info.kind === 'iframe' ? EMBED_SANDBOX_GENERIC : EMBED_SANDBOX_KNOWN, allow: EMBED_ALLOW,
     allowfullscreen: true, loading: 'lazy', referrerpolicy: 'strict-origin-when-cross-origin' })))
   if (edit) frame.append(resizeHandle(b.id, frame))
   fig.append(frame, h('div', { class: 'md-src' }, h('span', null, info.icon + ' ' + info.label),
@@ -454,12 +484,34 @@ function renderMediaFile(fig, b, edit) {
       return v
     }))
     fig.append(h('div', { class: 'md-src md-print' }, h('span', null, meta.icon + ' ' + name)))
-  } else if (t === 'pdf' && (asset || /\.pdf$/i.test(b.src.split(/[?#]/)[0])) && !(remote && navigator.onLine === false)) {
-    // 내장 뷰어. 담긴 파일은 형식을 application/pdf로 못박은 blob: 주소로만 연다(다른 형식이 페이지로 열리지 않게).
+  } else if (t === 'pdf' && (asset || (remote && /\.pdf$/i.test(b.src.split(/[?#]/)[0]) && navigator.onLine !== false))) {
     const frame = h('div', { class: 'md-frame', style: `height:${b.height || 600}px` })
-    frame.append(keepNode(keepKey, () => { const f = h('iframe', { title: name, referrerpolicy: 'no-referrer' }); setSrc(f, 'application/pdf'); return f }))
+    const card = mediaFileCard(b, name)
+    if (asset) {
+      frame.append(keepNode(keepKey, () => { const f = h('iframe', { title: name, referrerpolicy: 'no-referrer' }); setSrc(f, 'application/pdf'); return f }))
+    } else {
+      frame.append(keepNode(keepKey, () => {
+        const f = h('iframe', { title: name, referrerpolicy: 'no-referrer' })
+        const rKey = 'rpdf|' + b.src
+        const hit = blobUrls.get(rKey)
+        const load = hit ? hit.url : fetch(b.src, { mode: 'cors', credentials: 'omit', referrerPolicy: 'no-referrer' })
+          .then((res) => (res.ok ? res.arrayBuffer() : null))
+          .then((buf) => {
+            if (!buf || buf.byteLength < 5) return ''
+            const u8 = new Uint8Array(buf, 0, 5)
+            if (u8[0] !== 0x25 || u8[1] !== 0x50 || u8[2] !== 0x44 || u8[3] !== 0x46 || u8[4] !== 0x2d) return ''
+            return URL.createObjectURL(new Blob([buf], { type: 'application/pdf' }))
+          }).catch(() => '')
+        if (!hit) blobUrls.set(rKey, { data: b.src, url: load })
+        Promise.resolve(load).then((u) => {
+          if (u) f.src = u
+          else { blobUrls.delete(rKey); if (frame.isConnected) frame.remove() }
+        })
+        return f
+      }))
+    }
     if (edit) frame.append(resizeHandle(b.id, frame))
-    fig.append(frame, mediaFileCard(b, name))
+    fig.append(frame, card)
   } else fig.append(mediaFileCard(b, name))
   if (edit && !asset) fig.append(h('div', { class: 'img-remote md-note' },
     h('span', null, ico(remote ? tt('🔗 외부 링크 파일 — 이 파일에 담기지 않았습니다') : tt('📁 링크로 둔 파일 — 이 HTML 파일과 같은 폴더의 ‘{name}’을(를) 불러옵니다', { name }))),
@@ -509,7 +561,22 @@ async function fetchPageMeta(url) {
       try {
         const res = await get(url)
         if (res && /html/i.test(res.headers.get('content-type') || '')) {
-          const d = new DOMParser().parseFromString((await res.text()).slice(0, 400000), 'text/html') // 실행되지 않는 문서
+          let htmlTxt = ''
+          if (res.body && res.body.getReader) {
+            const rd = res.body.getReader(), dec = new TextDecoder()
+            let got = 0
+            try {
+              while (got < 400000) {
+                const { done, value } = await rd.read()
+                if (done) break
+                const need = Math.min(value.byteLength, 400000 - got)
+                htmlTxt += dec.decode(need < value.byteLength ? value.subarray(0, need) : value, { stream: got + need < 400000 })
+                got += need
+                if (got >= 400000) { await rd.cancel(); break }
+              }
+            } finally { try { rd.releaseLock() } catch {} }
+          } else htmlTxt = (await res.text()).slice(0, 400000)
+          const d = new DOMParser().parseFromString(htmlTxt, 'text/html')
           const metaOf = (...names) => {
             for (const n of names) {
               const el = d.querySelector(`meta[property="${n}"],meta[name="${n}"]`)
@@ -767,17 +834,30 @@ function mediaMarkdown(b) {
   return b.src.startsWith('asset:') ? `*(${MEDIA_META[b.type].label}: ${cap || name})*` : `[${esc(cap || name)}](${b.src})`
 }
 function mediaHtml(b) {
-  const cap = b.caption ? `<figcaption>${b.caption}</figcaption>` : ''
+  const capSafe = b.caption ? sanitizeInline(b.caption) : ''
+  const cap = capSafe ? `<figcaption>${capSafe}</figcaption>` : ''
+  const capP = capSafe ? `<p>${capSafe}</p>` : ''
   if (isLinkMedia(b.type)) {
-    if (!b.url) return ''
-    const t = escapeHtml(b.type === 'bookmark' ? b.title || b.url : b.url)
-    return `<p><a href="${escapeHtml(b.url)}">${t}</a>${b.type === 'bookmark' && b.desc ? `<br>${escapeHtml(b.desc)}` : ''}</p>` + (b.caption ? `<p>${b.caption}</p>` : '')
+    const u = httpUrl(b.url)
+    if (!u) return ''
+    const t = escapeHtml(b.type === 'bookmark' ? b.title || u : u)
+    return `<p><a href="${escapeHtml(u)}" rel="noopener noreferrer">${t}</a>${b.type === 'bookmark' && b.desc ? `<br>${escapeHtml(b.desc)}` : ''}</p>` + capP
   }
   if (!b.src) return ''
   const name = escapeHtml(b.name || nameOfUrl(b.src) || MEDIA_META[b.type].label)
-  if (b.src.startsWith('asset:')) return `<p>${MEDIA_META[b.type].icon} ${name}</p>` + (b.caption ? `<p>${b.caption}</p>` : '')
-  const src = escapeHtml(b.src)
-  if (b.type === 'video' || b.type === 'audio') return `<figure><${b.type} controls src="${src}"></${b.type}>${cap}</figure>`
-  return `<p><a href="${src}">${name}</a></p>` + (b.caption ? `<p>${b.caption}</p>` : '')
+  if (b.src.startsWith('asset:')) return `<p>${MEDIA_META[b.type].icon} ${name}</p>` + capP
+  const isData = /^data:/i.test(b.src)
+  if (b.type === 'video' || b.type === 'audio') {
+    const okSrc = isData ? (/^data:(video|audio)\/[a-z0-9.+-]+[;,]/i.test(b.src) ? b.src : '') : mediaSrc(b.src)
+    if (!okSrc) return `<p>${MEDIA_META[b.type].icon} ${name}</p>` + capP
+    return `<figure><${b.type} controls src="${escapeHtml(okSrc)}"></${b.type}>${cap}</figure>`
+  }
+  if (isData) {
+    if (/^data:(text\/html|application\/xhtml\+xml|image\/svg\+xml)/i.test(b.src)) return `<p>${MEDIA_META[b.type].icon} ${name}</p>` + capP
+    return `<p><a href="${escapeHtml(b.src)}" download="${name}">${name}</a></p>` + capP
+  }
+  const safeUrl = safeHref(mediaSrc(b.src))
+  if (!safeUrl) return `<p>${MEDIA_META[b.type].icon} ${name}</p>` + capP
+  return `<p><a href="${escapeHtml(safeUrl)}" rel="noopener noreferrer">${name}</a></p>` + capP
 }
 

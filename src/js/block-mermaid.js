@@ -37,10 +37,49 @@ function mermaidRefresh() {
     if (b && row.dataset.mview !== 'code' && view._src !== (b.text || '')) mermaidPaint(view, b.text || '')
   }
 }
+const SVG_DROP = new Set(['script', 'iframe', 'object', 'embed', 'link', 'meta', 'base', 'form', 'input', 'button', 'textarea', 'select', 'audio', 'video', 'animate', 'set', 'animatetransform', 'animatemotion', 'handler', 'listener', 'foreignobject'])
+const SVG_BAD_CSS = /@import|url\s*\(|expression\s*\(|javascript:|behavior\s*:|-moz-binding/i
+function sanitizeSvg(svgText) {
+  const box = INERT.createElement('div')
+  box.innerHTML = str(svgText)
+  const svg = box.querySelector('svg')
+  if (!svg) return ''
+  const walk = (node, d) => {
+    if (d > 64) { node.remove(); return }
+    for (const ch of Array.from(node.childNodes)) {
+      if (ch.nodeType === 3) continue
+      if (ch.nodeType !== 1) { ch.remove(); continue }
+      const tag = ch.localName ? ch.localName.toLowerCase() : ch.tagName.toLowerCase()
+      if (SVG_DROP.has(tag)) { ch.remove(); continue }
+      if (tag === 'style') {
+        if (SVG_BAD_CSS.test(ch.textContent || '')) ch.remove()
+        continue
+      }
+      for (const a of Array.from(ch.attributes)) {
+        const an = a.name.toLowerCase(), av = a.value || ''
+        if (an.startsWith('on') || an === 'srcdoc') { ch.removeAttribute(a.name); continue }
+        if (an === 'href' || an === 'xlink:href') {
+          const cv = cleanUrlRaw(av)
+          if (!cv.startsWith('#')) ch.removeAttribute(a.name)
+          continue
+        }
+        if (an === 'style' && SVG_BAD_CSS.test(av)) ch.removeAttribute(a.name)
+      }
+      if (tag === 'use' && !ch.getAttribute('href') && !ch.getAttribute('xlink:href')) { ch.remove(); continue }
+      walk(ch, d + 1)
+    }
+  }
+  for (const a of Array.from(svg.attributes)) {
+    const an = a.name.toLowerCase()
+    if (an.startsWith('on') || an === 'srcdoc' || (an === 'style' && SVG_BAD_CSS.test(a.value || ''))) svg.removeAttribute(a.name)
+  }
+  walk(svg, 0)
+  return svg.outerHTML
+}
 function mermaidPaint(view, text) {
   view._src = text
   const r = mmdRender(text)
-  if (r.svg) view.innerHTML = r.svg
+  if (r.svg) view.innerHTML = sanitizeSvg(r.svg)
   else view.replaceChildren(h('div', { class: 'mmd-msg' + (r.error ? ' err' : '') }, r.msg))
   if (mmdCdnOn() && text.trim()) void mmdCdnPaint(view, text)
 }
@@ -63,7 +102,7 @@ function mmdLoad() {
     s.onerror = () => { s.remove(); reject(new Error('load')) }
     document.head.append(s)
   }).then((lib) => {
-    lib.initialize({ startOnLoad: false, securityLevel: 'strict', theme: matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'default' })
+    lib.initialize({ startOnLoad: false, securityLevel: 'strict', htmlLabels: false, theme: matchMedia('(prefers-color-scheme:dark)').matches ? 'dark' : 'default' })
     return lib
   })
   mmdLib.catch(() => setTimeout(() => { mmdLib = null }, 60000)) // 실패하면 1분 뒤에 다시 시도할 수 있게
@@ -74,15 +113,15 @@ async function mmdCdnPaint(view, text) {
   try {
     const lib = await mmdLoad()
     const { svg } = await lib.render(id, text)
-    if (view._src === text && document.contains(view)) view.innerHTML = svg
+    if (view._src === text && document.contains(view)) view.innerHTML = sanitizeSvg(svg)
   } catch { /* 내장 렌더러가 그린 결과를 그대로 둔다 */ }
   for (const junk of [document.getElementById(id), document.getElementById('d' + id)]) if (junk && !ui.page.contains(junk)) junk.remove()
 }
 
 /** 주석·지시문·프런트매터를 걷어낸 줄들 */
 function mmdLines(text) {
-  const s = str(text).replace(/\r\n?/g, '\n').replace(/^\s*---\n[\s\S]*?\n---[ \t]*\n/, '').replace(/%%\{[\s\S]*?\}%%/g, '')
-  return s.split('\n').map((l) => l.replace(/%%.*$/, '').trim()).filter(Boolean)
+  const s = str(text).slice(0, 50000).replace(/\r\n?/g, '\n').replace(/^\s*---\n[\s\S]*?\n---[ \t]*\n/, '').replace(/%%\{[\s\S]*?\}%%/g, '')
+  return s.split('\n').map((l) => l.replace(/%%.*$/, '').trim()).filter(Boolean).slice(0, 1000)
 }
 function mmdRender(text) {
   const lines = mmdLines(text)
@@ -187,7 +226,10 @@ function mmdFlowParse(lines, dir) {
   const stack = []
   const node = (id, shape, text) => {
     let n = g.nodes.get(id)
-    if (!n) { n = { id, shape: 'rect', text: id, sub: null }; g.nodes.set(id, n) }
+    if (!n) {
+      if (g.nodes.size >= 300) throw new Error(tt('다이어그램 노드가 너무 많습니다'))
+      n = { id, shape: 'rect', text: id, sub: null }; g.nodes.set(id, n)
+    }
     if (stack.length) n.sub = stack[stack.length - 1] // subgraph 안에서 언급하면 그 안의 노드다
     if (shape) { n.shape = shape; n.text = text || id }
     return n
@@ -198,6 +240,7 @@ function mmdFlowParse(lines, dir) {
       let id = m[1].trim(), title = id
       const t = id.match(/^(\S+?)\s*\[(.*)\]$/)
       if (t) { id = t[1]; title = t[2] }
+      if (g.subs.length >= 50) throw new Error(tt('하위 그룹이 너무 많습니다'))
       const sub = { id: id || 'sub' + g.subs.length, title: mmdLabel(title), parent: stack.length ? stack[stack.length - 1] : null }
       g.subs.push(sub); stack.push(sub)
       continue
@@ -231,7 +274,7 @@ function mmdFlowParse(lines, dir) {
       if (!e) break
       i = e.end
       const next = group()
-      for (const a of prev) for (const b of next) g.edges.push({ from: a.id, to: b.id, label: e.label, style: e.style, head: e.head, tail: e.tail })
+      for (const a of prev) for (const b of next) { if (g.edges.length >= 1000) throw new Error(tt('다이어그램 간선이 너무 많습니다')); g.edges.push({ from: a.id, to: b.id, label: e.label, style: e.style, head: e.head, tail: e.tail }) }
       prev = next
     }
   }
@@ -278,7 +321,18 @@ function mmdFlowSvg(g) {
   const outs = nodes.map(() => []), indeg = nodes.map(() => 0)
   for (const x of E) { outs[x.u].push(x); indeg[x.v]++ }
   const mark = nodes.map(() => 0)
-  const dfs = (u) => { mark[u] = 1; for (const x of outs[u]) { if (mark[x.v] === 1) x.rev = true; else if (!mark[x.v]) dfs(x.v) } mark[u] = 2 }
+  const dfs = (start) => {
+    const stk = [[start, 0]]
+    mark[start] = 1
+    while (stk.length) {
+      const top = stk[stk.length - 1], u = top[0], adj = outs[u]
+      if (top[1] < adj.length) {
+        const x = adj[top[1]++]
+        if (mark[x.v] === 1) x.rev = true
+        else if (!mark[x.v]) { mark[x.v] = 1; stk.push([x.v, 0]) }
+      } else { mark[u] = 2; stk.pop() }
+    }
+  }
   nodes.forEach((n, i) => { if (!indeg[i] && !mark[i]) dfs(i) })
   nodes.forEach((n, i) => { if (!mark[i]) dfs(i) })
   // 2. 층: 가장 긴 경로
@@ -292,11 +346,16 @@ function mmdFlowSvg(g) {
   for (const x of E) {
     const a = lo(x), b = hi(x)
     x.chain = [a]
-    for (let r = rank[a] + 1; r < rank[b]; r++) { L.push({ n: null, r, sw: 8, sh: 0, up: [], down: [], top: null, o: 0, x: 0 }); x.chain.push(L.length - 1) }
+    for (let r = rank[a] + 1; r < rank[b]; r++) {
+      if (L.length >= 2000) throw new Error(tt('다이어그램이 너무 복잡합니다'))
+      L.push({ n: null, r, sw: 8, sh: 0, up: [], down: [], top: null, o: 0, x: 0 }); x.chain.push(L.length - 1)
+    }
     x.chain.push(b)
     for (let k = 0; k + 1 < x.chain.length; k++) { L[x.chain[k]].down.push(x.chain[k + 1]); L[x.chain[k + 1]].up.push(x.chain[k]) }
   }
-  const R = Math.max(...L.map((v) => v.r)) + 1
+  let maxR = 0
+  for (let i = 0; i < L.length; i++) if (L[i].r > maxR) maxR = L[i].r
+  const R = maxR + 1
   const layers = Array.from({ length: R }, () => [])
   L.forEach((v, i) => layers[v.r].push(i))
   const number = (lay) => lay.forEach((i, k) => { L[i].o = k })
@@ -416,13 +475,14 @@ function mmdSeqParse(lines) {
   const part = (id, label, actor) => {
     id = id.trim()
     let p = byId.get(id)
-    if (!p) { p = { id, label: id, actor: false }; byId.set(id, p); P.push(p) }
+    if (!p) { if (P.length >= 50) throw new Error(tt('참여자가 너무 많습니다')); p = { id, label: id, actor: false }; byId.set(id, p); P.push(p) }
     if (label != null) p.label = mmdLabel(label)
     if (actor) p.actor = true
     return p
   }
   let auto = false
   for (const st of lines) {
+    if (items.length >= 500) break
     let m
     if ((m = st.match(/^(participant|actor)\s+(.+?)(?:\s+as\s+(.+))?$/i))) part(m[2], m[3] != null ? m[3] : null, /^actor$/i.test(m[1]))
     else if (/^autonumber\b/i.test(st)) auto = true
@@ -440,7 +500,7 @@ function mmdSeqParse(lines) {
 function mmdSeqSvg(d) {
   const { P, items } = d, N = mmdN, k = 'mmd' + (++mmdSeq)
   P.forEach((p, i) => { const s = mmdTextSize(p.label); p.i = i; p.w = Math.max(84, s.w + 28); p.h = Math.max(36, s.h + 16) })
-  const headH = Math.max(...P.map((p) => p.h))
+  let headH = 0; for (let i = 0; i < P.length; i++) if (P[i].h > headH) headH = P[i].h
   let num = 0
   for (const it of items) if (it.k === 'msg') { if (d.auto) it.text = `${++num}. ${it.text}`; it.size = mmdTextSize(it.text, 13) } else if (it.k === 'note') it.size = mmdTextSize(it.text, 13)
   // 참여자 사이 간격: 그 사이를 오가는 글이 들어갈 만큼

@@ -84,6 +84,7 @@ function extraRestore(x) {
 let extraBusy = false
 function quietTouch() {
   S.rev++
+  invalidatePageIndex()
   S.doc.modified = nowIso()
   extraBusy = true
   try { for (const fn of changeHooks) fn() } finally { extraBusy = false }
@@ -93,10 +94,10 @@ function quietTouch() {
 function normalizeExtras(doc, raw, fixId) {
   const isoOf = (v) => (Number.isNaN(Date.parse(str(v))) ? nowIso() : str(v))
   const normPages = (list, tag) => (Array.isArray(list) ? list : []).filter(isObj).map((p, i) => {
-    const page = { ...p, id: fixId(p.id, `${tag}-p${i}`), title: str(p.title), icon: str(p.icon), parent: str(p.parent) || null }
+    const page = { ...cleanObj(p), id: fixId(p.id, `${tag}-p${i}`), title: str(p.title), icon: str(p.icon), parent: str(p.parent) || null }
     page.blocks = (Array.isArray(p.blocks) ? p.blocks : []).filter(isObj).map((b, j) => normalizeBlock(b, fixId(b.id, `${page.id}-b${j}`)))
     if ('db' in p) { const db = normalizeDb(p.db); if (db) page.db = db; else delete page.db }
-    if ('props' in p) { if (isObj(p.props)) page.props = { ...p.props }; else delete page.props }
+    if ('props' in p) { if (isObj(p.props)) page.props = cleanObj(p.props); else delete page.props }
     if ('comments' in p) { const cm = normalizeComments(p.comments); if (cm) page.comments = cm; else delete page.comments }
     normalizePageLook(page)
     normalizePageTags(page)
@@ -107,7 +108,7 @@ function normalizeExtras(doc, raw, fixId) {
     const pages = normPages(t.pages, `trash${i}`)
     if (!pages.length) return null
     const root = pages[Math.max(0, before.indexOf(t.root))]
-    const out = { ...t, id: str(t.id) || `t${i}`, at: isoOf(t.at), root: root.id, from: str(t.from) || null,
+    const out = { ...cleanObj(t), id: str(t.id) || `t${i}`, at: isoOf(t.at), root: root.id, from: str(t.from) || null,
       pos: Number.isInteger(t.pos) ? t.pos : -1, pages: [root, ...pages.filter((p) => p !== root)] }
     if (t.home) out.home = true; else delete out.home
     return out
@@ -126,7 +127,7 @@ function normalizeExtras(doc, raw, fixId) {
     const ids = new Set(pages.map((p) => p.id))
     root.parent = null
     for (const p of pages) if (p !== root && (!ids.has(p.parent) || p.parent === p.id)) p.parent = root.id
-    return { ...t, id: str(t.id) || `tpl${i}`, name: str(t.name) || root.title || tt('제목 없는 템플릿'), icon: str(t.icon),
+    return { ...cleanObj(t), id: str(t.id) || `tpl${i}`, name: str(t.name) || root.title || tt('제목 없는 템플릿'), icon: str(t.icon),
       created: isoOf(t.created), root: root.id, pages: [root, ...pages.filter((p) => p !== root)] }
   }).filter(Boolean)
   if (templates.length) doc.templates = templates; else delete doc.templates
@@ -134,9 +135,9 @@ function normalizeExtras(doc, raw, fixId) {
   const known = new Set(doc.pages.map((p) => p.id))
   for (const t of trash) for (const p of t.pages) known.add(p.id)
   const history = (Array.isArray(raw.history) ? raw.history : []).filter((s) => isObj(s) && known.has(s.page)).map((s, i) => {
-    const out = { ...s, id: str(s.id) || `h${i}`, page: s.page, at: isoOf(s.at), kind: HIST_KINDS[s.kind] ? s.kind : 'auto', title: str(s.title), icon: str(s.icon) }
+    const out = { ...cleanObj(s), id: str(s.id) || `h${i}`, page: s.page, at: isoOf(s.at), kind: HIST_KINDS[s.kind] ? s.kind : 'auto', title: str(s.title), icon: str(s.icon) }
     out.blocks = (Array.isArray(s.blocks) ? s.blocks : []).filter(isObj).map((b, j) => normalizeBlock(b, str(b.id) || `${out.id}-b${j}`))
-    if (isObj(s.props)) out.props = { ...s.props }; else delete out.props
+    if (isObj(s.props)) out.props = cleanObj(s.props); else delete out.props
     return out
   })
   if (history.length) doc.history = history; else delete doc.history

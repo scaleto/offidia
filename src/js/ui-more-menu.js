@@ -134,7 +134,7 @@ function openDocumentMenu(anchor) {
     S.mode === 'edit' && peopleOf().length && { label: tt('구성원…'), icon: 'users', hint: tt('이름 고치기'), action: () => void openPeopleDialog() },
     { section: tt('설정') },
     ...moreMenuExtra(anchor),
-    { label: tt('개인정보처리방침'), icon: 'lock', action: () => window.open('https://cr545l.github.io/offidia/privacy.html', '_blank', 'noopener') },
+    { label: tt('개인정보처리방침'), icon: 'lock', action: () => window.open('https://cr545l.github.io/offidia/privacy.html', '_blank', 'noopener,noreferrer') },
     mermaidCdnItem(),
     { section: tt('문서 작업') },
     { label: tt('새 문서…'), icon: 'square-pen', hint: tt('빈 문서 · 독립된 파일'), action: startNewDocument },

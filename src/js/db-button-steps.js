@@ -158,7 +158,7 @@ async function runDbButton(dbId, rowId, propId) {
   BTN_BUSY = true
   try {
     const r = await btnRun(dbp, row, steps)
-    for (const u of r.urls) window.open(u, '_blank', 'noopener')
+    for (const u of r.urls) window.open(u, '_blank', 'noopener,noreferrer')
     if (r.open) btnOpenPage(r.open.id, r.open.how)
     if (r.skipped) toast(tt('{n}개 단계는 대상이 없거나 비어 있어 건너뛰었습니다', { n: r.skipped }), 3500)
     else if (r.made.length && !r.open) toast(tt('페이지 {n}개를 추가했습니다', { n: r.made.length }))

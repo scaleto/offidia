@@ -71,8 +71,8 @@ function dbCache() {
   return DBC
 }
 /** commit 안에서 모델을 고친 뒤 곧바로 계산 값을 다시 읽어야 할 때 */
-const dbCacheClear = () => { DBC.rev = -1 }
-function pageMap() { const c = dbCache(); return c.map || (c.map = new Map(S.doc.pages.map((p) => [p.id, p]))) }
+const dbCacheClear = () => { DBC.rev = -1; invalidatePageIndex() }
+function pageMap() { return pageIndex().byId }
 
 // ---- 날짜 기간 ------------------------------------------------------------------------
 const DATE_RE = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}))?/

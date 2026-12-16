@@ -67,19 +67,27 @@ function importCsv(dbId, text, { fresh = false } = {}) {
   toast(tt('{n}개 행을 가져왔습니다', { n }))
   return n
 }
+const CSV_NUM_RE = /^[+-]?\d+(?:\.\d+)?%?$/
+function csvSafeCell(s, isNum = false) {
+  s = String(s == null ? '' : s)
+  if (!isNum && !CSV_NUM_RE.test(s) && (/^[\t\r ]*[=+\-@]/.test(s) || /^[\t\r]/.test(s))) s = "'" + s
+  return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s
+}
 function csvOf(dbId, viewId) {
   const dbp = dbPageOf(dbId), view = viewOf(dbId, viewId) || dbp.db.views[0]
   const props = dbp.db.props.filter((p) => p.type !== 'button')
-  const cell = (s) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s)
   const text = (r, p) => {
     const v = propVal(r, p), t = effType(p)
-    if (t === 'checkbox') return v ? 'Yes' : 'No'
-    if (t === 'date') return str(v).replace('/', ' → ') // 기간은 "시작 → 끝" (가져올 때 다시 기간으로 읽는다)
-    if (t === 'number') return v == null ? '' : String(v) + (p.type === 'rollup' && str(p.calc).startsWith('percent') ? '%' : '')
-    if (t === 'files') return v.map((f) => (f.src.startsWith('asset:') ? f.name : f.src)).join(', ')
-    return valText(r, p)
+    if (t === 'checkbox') return [v ? 'Yes' : 'No', false]
+    if (t === 'date') return [str(v).replace('/', ' → '), false]
+    if (t === 'number') {
+      const pct = p.type === 'rollup' && str(p.calc).startsWith('percent')
+      return [v == null ? '' : String(v) + (pct ? '%' : ''), v != null && Number.isFinite(Number(v)) && !pct]
+    }
+    if (t === 'files') return [v.map((f) => (f.src.startsWith('asset:') ? f.name : f.src)).join(', '), false]
+    return [valText(r, p), false]
   }
-  return [props.map((p) => cell(p.name)).join(','), ...viewRows(dbp, view, '').map((r) => props.map((p) => cell(text(r, p))).join(','))].join('\r\n')
+  return [props.map((p) => csvSafeCell(p.name)).join(','), ...viewRows(dbp, view, '').map((r) => props.map((p) => { const [s, num] = text(r, p); return csvSafeCell(s, num) }).join(','))].join('\r\n')
 }
 function exportCsv(dbId, viewId) {
   const dbp = dbPageOf(dbId)

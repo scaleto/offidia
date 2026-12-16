@@ -1780,7 +1780,7 @@ function notionTokenDialog(err) {
     if (btn) btn.click()
   })
   return modal({ title: tt('노션에서 가져오기'), body, actions: [{ label: tt('취소') }, { label: tt('다음'), primary: true, run: () => ({ token: inp.value.trim(), remember: keep.checked }) }],
-    onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('cl-modal'); inp.focus(); inp.select() } })
+    onOpen: ({ el }) => { const m = $('.modal', el); if (m) m.classList.add('cl-modal'); inp.focus(); inp.select() } }).finally(() => { inp.value = '' })
 }
 function notionPickDialog(C, me, opt) {
   const ws = isObj(me) && isObj(me.bot) ? str(me.bot.workspace_name) : ''

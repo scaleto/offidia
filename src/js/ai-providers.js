@@ -167,7 +167,7 @@ async function aiVerify(id, key, base = '') {
     if (!key) return { ok: false, msg: tt('키를 넣으세요') }
     if (navigator.onLine === false) return { ok: false, msg: tt('오프라인입니다') }
   }
-  const tools = (list) => list.filter((m) => aiToolSupport(id, m).tools === 'yes').length
+  const tools = (list) => { const ctx = aiToolCtx(id); return list.filter((m) => aiToolSupport(id, m, ctx).tools === 'yes').length }
   const counts = (list) => tt('모델 {n}개', { n: list.length }) + (list.length ? ` (${tt('도구를 쓰는 모델 {n}개', { n: tools(list) })})` : '')
   try {
     if (local) {
@@ -291,20 +291,27 @@ function aiGuessOpenAi(model) {
   return /^(gpt-\d|o\d)/.test(m) ? 'yes' : ''
 }
 /** 모델이 도구를 쓰는지 → { tools: 'yes'|'no'|'nochat'|'', from: 'tried'|'list'|'name'|'' } */
-function aiToolSupport(id, model) {
+function aiToolCtx(id) {
+  const tried = lsGet(AI_TOOLS_KEY, null)
+  const c = id === 'openrouter' || aiIsLocal(id) ? aiModelCache(id) : null
+  return { tried: isObj(tried) ? tried : null, c, idSet: c ? new Set(c.ids) : null, noSet: c ? new Set(c.notools) : null }
+}
+function aiToolSupport(id, model, ctx) {
   model = str(model).trim()
   if (!model || !AI_PROVIDERS[id]) return { tools: '', from: '' }
-  const tried = lsGet(AI_TOOLS_KEY, null), v = isObj(tried) ? tried[id + ':' + model] : undefined
+  const tried = ctx ? ctx.tried : lsGet(AI_TOOLS_KEY, null), v = isObj(tried) ? tried[id + ':' + model] : undefined
   if (v === 1 || v === 0 || v === -1) return { tools: v === 1 ? 'yes' : v === 0 ? 'no' : 'nochat', from: 'tried' }
   if (id === 'openrouter') {
+    if (ctx) {
+      if (ctx.idSet) for (const m of [model, model.replace(/:[^/]*$/, '')]) if (ctx.idSet.has(m)) return { tools: ctx.noSet.has(m) ? 'no' : 'yes', from: 'list' }
+      return { tools: '', from: '' }
+    }
     const c = aiModelCache(id)
-    // '모델:free' · ':online' 같은 갈래가 목록에 없으면 바탕 모델로 본다
     if (c) for (const m of [model, model.replace(/:[^/]*$/, '')]) if (c.ids.includes(m)) return { tools: c.notools.includes(m) ? 'no' : 'yes', from: 'list' }
     return { tools: '', from: '' }
   }
   if (aiIsLocal(id)) {
-    const c = aiModelCache(id)
-    // Ollama는 태그 없이 부르면 ':latest'
+    const c = ctx ? ctx.c : aiModelCache(id)
     if (c) for (const m of [model, model + ':latest']) for (const k of ['tools', 'notools', 'nochat']) if (c[k].includes(m)) return { tools: k === 'tools' ? 'yes' : k === 'notools' ? 'no' : 'nochat', from: 'list' }
     return { tools: '', from: '' }
   }
@@ -460,8 +467,8 @@ function aiProviderRow(id, cur) {
   const defModel = () => (local ? aiLocalPick(baseNow()) : AI_DEFAULT_MODEL[id])
   // 고르기 목록: 받아 둔 모델마다 도구를 쓰는지 붙인다. 채팅에 못 쓰는 모델(음성 · 임베딩 …)은 뺀다
   const fillModels = () => {
-    const c = local ? (baseNow() ? aiModelCache(id, baseNow()) : null) : aiModelCache(id)
-    models.replaceChildren(...(c ? c.ids : []).map((m) => [m, aiToolSupport(id, m).tools]).filter(([, t]) => t !== 'nochat')
+    const c = local ? (baseNow() ? aiModelCache(id, baseNow()) : null) : aiModelCache(id), ctx = aiToolCtx(id)
+    models.replaceChildren(...(c ? c.ids : []).map((m) => [m, aiToolSupport(id, m, ctx).tools]).filter(([, t]) => t !== 'nochat')
       .map(([m, t]) => h('option', { value: m, label: AI_TOOLS_UI[t].short })))
     model.placeholder = defModel() ? tt('비워 두면 {model}', { model: defModel() }) : tt('연결 확인 후 목록에서 고르세요')
   }
@@ -549,5 +556,5 @@ function aiProviderRow(id, cur) {
     const my = seq
     aiFetchModels(id, cur.key, cur.base).then(() => { if (my === seq && el.isConnected) { fillModels(); paintCap() } }, () => { /* 목록은 없어도 된다 */ })
   }
-  return { id, el, value: () => ({ key: key.value.trim(), model: model.value.trim(), ...(local ? { base: baseNow() } : null) }), focus: () => (local ? base : key).focus(), dispose: () => { seq++; pseq++ } }
+  return { id, el, value: () => ({ key: key.value.trim(), model: model.value.trim(), ...(local ? { base: baseNow() } : null) }), focus: () => (local ? base : key).focus(), dispose: () => { seq++; pseq++; key.value = ''; key.type = 'password' } }
 }

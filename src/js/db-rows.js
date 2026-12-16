@@ -5,6 +5,7 @@ function insertRowPage(dbId, row, afterId = null, options) {
   if (afterId) at = pages.findIndex((p) => p.id === afterId) + 1
   else { const desc = pageDescendants(dbId); at = pages.indexOf(desc.length ? desc[desc.length - 1] : pageById(dbId)) + 1 }
   pages.splice(at, 0, row)
+  invalidatePageIndex()
   const dbp = dbPageOf(dbId)
   if (dbp) afterRowInsert(dbp, row, options)
 }
@@ -86,6 +87,7 @@ function moveRowPage(rowId, refId, after) {
   const j = pages.findIndex((p) => p.id === refId)
   if (j < 0) { pages.splice(i, 0, row); return }
   pages.splice(after ? j + 1 : j, 0, row)
+  invalidatePageIndex()
 }
 /** 행 메뉴: 표의 ⋮⋮ 손잡이, 카드·목록 항목의 ⋯ 단추, 행 오른쪽 클릭(어느 보기든)이 연다. rect는 메뉴를 펼칠 자리(없으면 anchor의 자리).
  *  여러 행을 골라 둔 채 그 가운데 한 행에서 열면 고른 행 전부에 대한 메뉴다(노션과 같다). */

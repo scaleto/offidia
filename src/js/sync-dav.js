@@ -59,7 +59,7 @@ async function davFetch(method, opt = {}, target) {
     // GET은 다시 확인만 하고(no-cache) 브라우저 캐시의 같은 버전을 쓴다: 방금 연 페이지라면 304로 내려받지 않고 끝난다
     const requestHeaders = target?.authorization ? { ...headers, Authorization: target.authorization } : headers
     const r = await fetch(target?.url || davUrl(), { method, headers: requestHeaders, body,
-      credentials: target ? 'omit' : credentials, redirect: target ? 'error' : 'follow',
+      credentials: target ? 'omit' : credentials, redirect: target ? 'error' : 'follow', referrerPolicy: 'no-referrer',
       cache: method === 'GET' ? 'no-cache' : 'no-store', signal: ctl.signal })
     return { status: r.status, ok: r.ok, headers: r.headers, body: r.ok && progress ? await readBody(r, { as, total: size, progress, alive: arm })
       : as === 'blob' && r.ok ? await r.blob() : await r.text() }

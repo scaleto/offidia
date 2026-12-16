@@ -9,7 +9,7 @@
 // - 단언은 한 줄에 하나씩 "ok   이름" / "FAIL 이름 :: 값" 으로 찍는다. 실행기(tools/test.mjs)가 이 줄을 센다.
 //   FAIL 이 하나라도 있으면 프로세스 종료 코드는 0이 아니다.
 'use strict'
-const fs = require('fs'), os = require('os'), path = require('path')
+const fs = require('fs'), os = require('os'), path = require('path'), crypto = require('crypto')
 
 const ROOT = path.resolve(__dirname, '..', '..')
 const TARGET = path.resolve(process.env.OFFIDIA_HTML || path.join(ROOT, 'offidia.html'))
@@ -91,6 +91,11 @@ function targetHtml({ empty = false, hook = false } = {}) {
   if (hook) {
     const j = s.lastIndexOf(BOOT); if (j < 0) throw new Error('boot() 자리를 찾지 못했습니다')
     s = s.slice(0, j) + 'window.__ev = window.__x = (s) => eval(s)\n' + s.slice(j)
+    const so = s.lastIndexOf('<script>'), sc = s.lastIndexOf('</script>')
+    if (so >= 0 && sc > so && s.slice(0, so).includes("script-src 'sha256-")) {
+      const sha = crypto.createHash('sha256').update(s.slice(so + 8, sc), 'utf8').digest('base64')
+      s = s.replace(/script-src 'sha256-[^']+'/, `script-src 'sha256-${sha}' 'unsafe-eval'`)
+    }
   }
   return s
 }

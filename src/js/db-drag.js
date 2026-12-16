@@ -195,6 +195,7 @@ function moveBlocksToDb(ranges, t) {
         for (const k of body) setIndent(k, indentOf(k) - ind - 1)
         pages.splice(pages.indexOf(row), 1)
         row.parent = dbp.id
+        invalidatePageIndex()
         if (!isObj(row.props)) row.props = {}
         if (body.length) {
           if (row.blocks.length === 1 && row.blocks[0].type === 'p' && !htmlToText(row.blocks[0].html)) row.blocks.length = 0

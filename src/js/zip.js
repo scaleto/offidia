@@ -13,8 +13,23 @@ function crc32(u8) {
 }
 const utf8 = (s) => new TextEncoder().encode(s)
 const streamOk = (name) => { try { return typeof window[name] === 'function' && !!new window[name]('deflate-raw') } catch { return false } }
-async function pipeBytes(u8, stream) {
-  return new Uint8Array(await new Response(new Blob([u8]).stream().pipeThrough(stream)).arrayBuffer())
+async function pipeBytes(u8, stream, maxBytes = 128 * 1024 * 1024) {
+  const rd = new Blob([u8]).stream().pipeThrough(stream).getReader()
+  const chunks = []
+  let total = 0
+  try {
+    for (;;) {
+      const { done, value } = await rd.read()
+      if (done) break
+      total += value.byteLength
+      if (total > maxBytes) { await rd.cancel(); throw new Error(tt('압축 파일 크기가 허용 한도를 넘었습니다')) }
+      chunks.push(value)
+    }
+  } finally { try { rd.releaseLock() } catch {} }
+  const out = new Uint8Array(total)
+  let off = 0
+  for (const c of chunks) { out.set(c, off); off += c.byteLength }
+  return out
 }
 /** files: [{ name: 'a/b.md', data: 문자열 | Uint8Array }] → zip Blob */
 async function zipBuild(files) {
@@ -49,60 +64,82 @@ async function zipBuild(files) {
   return new Blob([...parts, ...central, end.buffer], { type: 'application/zip' })
 }
 /** zip 바이트 → [{ name, size, bytes(): Promise<Uint8Array> }] (폴더 항목은 뺀다) */
-function zipRead(u8) {
+function zipCleanPath(raw) {
+  return str(raw).replace(/[\u0000-\u001f\u007f]/g, '').replace(/\\/g, '/').split('/').filter((s) => s && s !== '.' && s !== '..' && !/^[a-z]:$/i.test(s)).join('/')
+}
+function zipRead(u8, maxBytes = 128 * 1024 * 1024) {
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength)
   let e = -1
   for (let i = u8.length - 22, stop = Math.max(0, u8.length - 22 - 65535); i >= stop; i--) if (dv.getUint32(i, true) === 0x06054b50) { e = i; break }
   if (e < 0) throw new Error(tt('zip 파일이 아닙니다'))
   let count = dv.getUint16(e + 10, true), cd = dv.getUint32(e + 16, true)
   const big = (at) => Number(dv.getBigUint64(at, true))
-  if ((count === 0xffff || cd === 0xffffffff) && e >= 20 && dv.getUint32(e - 20, true) === 0x07064b50) { // ZIP64
+  if ((count === 0xffff || cd === 0xffffffff) && e >= 20 && dv.getUint32(e - 20, true) === 0x07064b50) {
     const z = big(e - 12)
-    if (z + 56 <= u8.length && dv.getUint32(z, true) === 0x06064b50) { count = big(z + 32); cd = big(z + 48) }
+    if (Number.isSafeInteger(z) && z >= 0 && z + 56 <= u8.length && dv.getUint32(z, true) === 0x06064b50) { count = big(z + 32); cd = big(z + 48) }
   }
+  if (!Number.isSafeInteger(count) || count < 0 || count > 50000 || !Number.isSafeInteger(cd) || cd < 0 || cd > u8.length) throw new Error(tt('zip 파일이 올바르지 않습니다'))
   const out = []
   let p = cd
   for (let n = 0; n < count && p + 46 <= u8.length && dv.getUint32(p, true) === 0x02014b50; n++) {
     const flags = dv.getUint16(p + 8, true), method = dv.getUint16(p + 10, true)
     let csize = dv.getUint32(p + 20, true), usize = dv.getUint32(p + 24, true), off = dv.getUint32(p + 42, true)
     const nl = dv.getUint16(p + 28, true), xl = dv.getUint16(p + 30, true), cl = dv.getUint16(p + 32, true)
+    if (p + 46 + nl + xl + cl > u8.length) break
     const nameBytes = u8.subarray(p + 46, p + 46 + nl)
-    let name
-    try { name = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes) } catch { // UTF-8이 아닌 옛 한글 Windows zip
-      try { name = new TextDecoder('euc-kr').decode(nameBytes) } catch { name = new TextDecoder().decode(nameBytes) }
+    let rawName
+    try { rawName = new TextDecoder('utf-8', { fatal: true }).decode(nameBytes) } catch {
+      try { rawName = new TextDecoder('euc-kr').decode(nameBytes) } catch { rawName = new TextDecoder().decode(nameBytes) }
     }
-    // 고친 시각: DOS 날짜 · 시각(현지), 확장 타임스탬프(0x5455, 유닉스 초)가 있으면 그것
     const dt = dv.getUint16(p + 12, true), dd = dv.getUint16(p + 14, true)
     let mtime = dd ? new Date(1980 + (dd >> 9), ((dd >> 5) & 15) - 1, dd & 31, dt >> 11, (dt >> 5) & 63, (dt & 31) * 2).getTime() : 0
     for (let x = p + 46 + nl, stop = x + xl; x + 4 <= stop;) {
-      const id = dv.getUint16(x, true), sz = dv.getUint16(x + 2, true)
-      if (id === 0x5455 && sz >= 5 && (u8[x + 4] & 1)) mtime = dv.getUint32(x + 5, true) * 1000
-      if (id === 1) { let q = x + 4; if (usize === 0xffffffff) { usize = big(q); q += 8 } if (csize === 0xffffffff) { csize = big(q); q += 8 } if (off === 0xffffffff) off = big(q) }
-      x += 4 + sz
+      const id = dv.getUint16(x, true), sz = dv.getUint16(x + 2, true), endX = x + 4 + sz
+      if (endX > stop) break
+      if (id === 0x5455 && sz >= 5 && x + 9 <= endX && (u8[x + 4] & 1)) mtime = dv.getUint32(x + 5, true) * 1000
+      if (id === 1) {
+        let q = x + 4
+        if (usize === 0xffffffff && q + 8 <= endX) { usize = big(q); q += 8 }
+        if (csize === 0xffffffff && q + 8 <= endX) { csize = big(q); q += 8 }
+        if (off === 0xffffffff && q + 8 <= endX) off = big(q)
+      }
+      x = endX
     }
     p += 46 + nl + xl + cl
-    if (name.endsWith('/')) continue
-    out.push({ name, size: usize, mtime: Number.isFinite(mtime) ? mtime : 0, bytes: async () => {
+    if (rawName.endsWith('/')) continue
+    const name = zipCleanPath(rawName)
+    if (!name) continue
+    out.push({ name, size: Number.isSafeInteger(usize) && usize >= 0 ? usize : 0, mtime: Number.isFinite(mtime) ? mtime : 0, bytes: async () => {
       if (flags & 1) throw new Error(tt('암호가 걸린 항목입니다'))
+      if (!Number.isSafeInteger(off) || off < 0 || off + 30 > u8.length || dv.getUint32(off, true) !== 0x04034b50) throw new Error(tt('zip 항목 헤더가 손상되었습니다'))
       const start = off + 30 + dv.getUint16(off + 26, true) + dv.getUint16(off + 28, true)
+      if (!Number.isSafeInteger(csize) || csize < 0 || start < off + 30 || start + csize > u8.length) throw new Error(tt('zip 항목 범위가 올바르지 않습니다'))
+      if (usize > maxBytes) throw new Error(tt('압축 파일 크기가 허용 한도를 넘었습니다'))
       const data = u8.subarray(start, start + csize)
       if (method === 0) return data
-      if (method === 8 && streamOk('DecompressionStream')) return pipeBytes(data, new DecompressionStream('deflate-raw'))
+      if (method === 8 && streamOk('DecompressionStream')) return pipeBytes(data, new DecompressionStream('deflate-raw'), maxBytes)
       throw new Error(method === 8 ? tt('이 브라우저는 압축을 풀 수 없습니다') : tt('지원하지 않는 압축 방식({method})입니다', { method }))
     } })
   }
   return out
 }
-/** zip 안의 zip을 풀어 한 목록으로 (노션은 큰 내보내기를 Export-…-Part-1.zip 들로 나눈다) */
-async function zipReadDeep(u8, dir = '', depth = 0) {
-  const out = []
+async function zipReadDeep(u8, dir = '', depth = 0, budget = { entries: 0, zips: 0, totalBytes: 0 }) {
+  const out = [], MAX_TOTAL = 512 * 1024 * 1024
   for (const en of zipRead(u8)) {
-    const name = dir + en.name.replace(/\\/g, '/')
-    if (/\.zip$/i.test(name) && depth < 3) {
-      const at = name.lastIndexOf('/')
-      try { out.push(...await zipReadDeep(await en.bytes(), at < 0 ? '' : name.slice(0, at + 1), depth + 1)); continue } catch { /* zip이 아니면 그냥 파일로 */ }
+    if (++budget.entries > 50000) throw new Error(tt('압축 파일 항목이 너무 많습니다'))
+    const name = (dir ? dir + '/' : '') + en.name
+    const readBounded = async () => {
+      const b = await en.bytes()
+      budget.totalBytes += b.byteLength
+      if (budget.totalBytes > MAX_TOTAL) throw new Error(tt('압축 파일 전체 크기가 허용 한도를 넘었습니다'))
+      return b
     }
-    out.push({ name, size: en.size, mtime: en.mtime, bytes: en.bytes })
+    if (/\.zip$/i.test(name) && depth < 3 && budget.zips < 64) {
+      budget.zips++
+      const at = name.lastIndexOf('/')
+      try { out.push(...await zipReadDeep(await readBounded(), at < 0 ? '' : name.slice(0, at), depth + 1, budget)); continue } catch { /* zip이 아니면 그냥 파일로 */ }
+    }
+    out.push({ name, size: en.size, mtime: en.mtime, bytes: readBounded })
   }
   return out
 }

@@ -5,14 +5,14 @@
 //  - 페이지 사용자 지정: backlinks: 'open'(펼쳐 두기) | 'off'(숨기기) — 없으면 접어 둔 단추, discussion: 'off' — 페이지 맨 위 댓글 칸 숨기기
 //  - icon: 이모지 또는 이미지('asset:키' | 'https://…'). 이미지 아이콘은 iconNode()가 <img>로 그린다.
 const PAGE_FONTS = [['', tt('기본'), ''], ['serif', tt('세리프'), 'Georgia,"Noto Serif KR","Nanum Myeongjo",Batang,serif'], ['mono', tt('고정폭'), 'var(--mono)']]
-const COVER_PRESETS = {
+const COVER_PRESETS = nullMap({
   red: '#e16259', orange: '#f0a35e', yellow: '#f5d76e', green: '#6fbf9a', blue: '#5b9bd5', purple: '#9a7fd1', pink: '#e58fb5', gray: '#9b9a97',
   sunrise: 'linear-gradient(120deg,#f6d365,#fda085)', peach: 'linear-gradient(120deg,#ffecd2,#fcb69f)', rose: 'linear-gradient(120deg,#ff9a9e,#fecfef)',
   sunset: 'linear-gradient(135deg,#fa709a,#fee140)', lavender: 'linear-gradient(120deg,#a18cd1,#fbc2eb)', sky: 'linear-gradient(120deg,#a1c4fd,#c2e9fb)',
   ocean: 'linear-gradient(135deg,#2193b0,#6dd5ed)', mint: 'linear-gradient(120deg,#84fab0,#8fd3f4)', forest: 'linear-gradient(135deg,#134e5e,#71b280)',
   aurora: 'linear-gradient(135deg,#43cea2,#185a9d)', dusk: 'linear-gradient(135deg,#2c3e50,#fd746c)', night: 'linear-gradient(135deg,#0f2027,#203a43,#2c5364)',
   grape: 'linear-gradient(135deg,#667eea,#764ba2)', candy: 'linear-gradient(135deg,#ff6a88,#ff99ac,#fcb69f)', sand: 'linear-gradient(120deg,#e6dada,#c9b8a4)', steel: 'linear-gradient(135deg,#bdc3c7,#2c3e50)',
-}
+})
 const COVER_SOLIDS = ['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'pink', 'gray']
 function normalizePageLook(page) {
   const c = str(page.cover)

@@ -18,8 +18,9 @@ window.offidia = Object.freeze({
     if (!d) return false
     if (!(isObj(raw) && raw.docId)) d.docId = S.doc.docId
     endRun(); checkpoint()
-    d.assets = { ...S.doc.assets, ...d.assets }
+    d.assets = mergeAssets(S.doc.assets, d.assets)
     S.doc = d
+    _colsDirty = true; invalidatePageIndex(); pruneBlobUrls()
     if (!pageById(S.pageId)) S.pageId = d.home
     touched(); renderAll()
     return true

@@ -1,10 +1,10 @@
 // ---- 버튼·동기화 블록 공통 -------------------------------------------------------
 // 두 블록 모두 "머리 블록 + 자식(더 깊이 들여쓴 뒤따르는 블록)" 모양이다. 자식은 페이지의 보통 블록이라
 // 편집기의 기존 조작(입력·들여쓰기·끌기·선택·붙여넣기)이 그대로 통한다.
-const XTYPE_INIT = {
+const XTYPE_INIT = nullMap({
   button: (b) => { b.label = ''; b.icon = ''; b.actions = [] },
   synced: (b) => { b.sync = uid('s'); b.orig = true },
-}
+})
 const XTYPE_FIELDS = ['label', 'actions', 'editing', 'sync', 'orig', 'mview']
 /** 머리 블록의 자식 구간 [시작, 끝). 페이지에 없으면 null. */
 function kidRange(blocks, head) {
@@ -73,24 +73,24 @@ function exportFlatten(list) {
 //       { type: 'open', page } · { type: 'newpage', title, parent, open } · { type: 'url', url } · { type: 'addrow', db, title, open }
 // 누르면 단계를 차례로 실행한다(문서를 바꾸는 단계는 모두 합쳐 실행 취소 한 번). 페이지 이동은 맨 끝에 한 번.
 // 삽입 템플릿은 "템플릿 편집" 동안 버튼의 자식 블록으로 펼쳐 두고(editing), 완료하면 단계의 blocks로 접어 넣는다.
-const BTN_ACTIONS = {
+const BTN_ACTIONS = nullMap({
   insert: { label: tt('블록 삽입'), make: () => ({ type: 'insert', where: 'below', blocks: [] }) },
   open: { label: tt('페이지 열기'), make: () => ({ type: 'open', page: '' }) },
   newpage: { label: tt('새 하위 페이지 만들기'), make: () => ({ type: 'newpage', title: '', parent: '', open: true }) },
   url: { label: tt('URL 열기'), make: () => ({ type: 'url', url: '' }) },
   addrow: { label: tt('데이터베이스에 행 추가'), make: () => ({ type: 'addrow', db: '', title: '', open: false }) },
-}
+})
 /** 제목 틀에 쓰는 날짜 자리 표시(btnFill은 한국어·영어 둘 다 알아듣는다). 안내에는 화면 언어의 것을 보인다. */
 const BTN_DATE_TAG = UI_LANG === 'ko' ? '{{날짜}}' : '{{date}}' // i18n-ignore — 입력 키워드
-function normalizeButton(out) {
+function normalizeButton(out, depth = 0) {
   delete out.html
   out.label = str(out.label)
   out.icon = str(out.icon)
   out.actions = (Array.isArray(out.actions) ? out.actions : []).filter((a) => isObj(a) && BTN_ACTIONS[a.type]).map((a) => {
-    const n = { ...a }
+    const n = cleanObj(a)
     if (a.type === 'insert') {
       n.where = a.where === 'above' ? 'above' : 'below'
-      n.blocks = (Array.isArray(a.blocks) ? a.blocks : []).filter(isObj).map((t) => normalizeBlock(t, str(t.id) || uid('b')))
+      n.blocks = depth >= 4 ? [] : (Array.isArray(a.blocks) ? a.blocks : []).filter(isObj).map((t) => normalizeBlock(t, str(t.id) || uid('b'), depth + 1))
     } else if (a.type === 'open') n.page = str(a.page)
     else if (a.type === 'newpage') { n.title = str(a.title); n.parent = str(a.parent); n.open = a.open !== false }
     else if (a.type === 'url') n.url = safeHref(a.url) || ''
@@ -198,7 +198,7 @@ function runButton(id) {
     }
   })
   if (changes) { clearBlockSel(); commit(steps) } else steps()
-  for (const u of urls) window.open(u, '_blank', 'noopener')
+  for (const u of urls) window.open(u, '_blank', 'noopener,noreferrer')
   if (goTo) go(goTo)
   else if (focusId) focusEditable(focusId, 'end')
   if (skipped) toast(tt('{n}개 단계는 대상이 없거나 비어 있어 건너뛰었습니다', { n: skipped }), 3500)

@@ -30,10 +30,10 @@ let pristineHtml = ''
 /** 부팅 때 복제한 셸(PRISTINE)을 문서 블록이 빈 HTML 글로. 파일 핸들 없이 저장할 때 여기에 문서를 넣는다. 셸은 바뀌지 않으므로 한 번만 만든다 */
 function pristineShell() {
   if (!pristineHtml) {
-    const clone = PRISTINE.cloneNode(true)
-    for (const el of clone.querySelectorAll('[data-transient]')) el.remove()
-    clone.getElementById(DOC_BLOCK_ID).textContent = ''
-    pristineHtml = '<!DOCTYPE html>\n' + clone.documentElement.outerHTML + '\n'
+    const tmp = document.createElement('head')
+    for (const n of BOOT_HEAD_NODES) tmp.append(n.cloneNode(true))
+    for (const el of tmp.querySelectorAll('[data-transient]')) el.remove()
+    pristineHtml = '<!DOCTYPE html>\n' + BOOT_HTML_OPEN + '\n' + tmp.outerHTML + '\n<body>\n<div id="app"></div>\n' + BOOT_APP_SCRIPT.outerHTML + '\n</body>\n</html>\n'
   }
   return pristineHtml
 }
@@ -62,8 +62,8 @@ const assetBlock = (k, v) => '\n' + ASSET_TAG + ' data-key="' + escapeHtml(k) + 
  */
 function splitDocHtml(html) {
   const l = locateDocBlock(html)
-  if (!l) return { body: null, assets: {}, shell: html }
-  const after = l.end + SCRIPT_CLOSE.length, assets = {}
+  if (!l) return { body: null, assets: Object.create(null), shell: html }
+  const after = l.end + SCRIPT_CLOSE.length, assets = Object.create(null)
   let i = after
   for (;;) {
     let j = i
@@ -72,7 +72,7 @@ function splitDocHtml(html) {
     const gt = html.indexOf('>', j), end = gt < 0 ? -1 : html.indexOf(SCRIPT_CLOSE, gt + 1)
     if (end < 0) break
     const k = assetKeyOf(html.slice(j, gt + 1)), v = html.slice(gt + 1, end)
-    if (k && v) assets[k] = assetTrim(v)
+    if (safeKey(k) && v) assets[k] = assetTrim(v)
     i = end + SCRIPT_CLOSE.length
   }
   return { body: html.slice(l.start, l.end).replace(/\r\n/g, '\n').trim(), assets, shell: html.slice(0, l.start) + html.slice(l.end, after) + html.slice(i) }
@@ -131,17 +131,17 @@ async function scanDocBlob(blob, want) {
     for (; pos < N; pos++) { if (!has(pos, 1)) await load(pos); if (cu[pos - cs] > 32) break }
     return pos
   }
-  const none = { body: null, assets: {}, shell: null }
+  const none = { body: null, assets: Object.create(null), shell: null }
   const a = await find(A, 0), g = a < 0 ? -1 : await find(GT, a + A.length), end = g < 0 ? -1 : await find(CL, g + 1)
   if (end < 0) return none
-  const start = g + 1, body = (await text(start, end)).replace(/\r\n/g, '\n').trim(), assets = {}
+  const start = g + 1, body = (await text(start, end)).replace(/\r\n/g, '\n').trim(), assets = Object.create(null)
   let i = end + CL.length
   for (;;) {
     const j = await skipSpace(i)
     if (!(await startsAt(TAG, j))) break
     const gt = await find(GT, j), e = gt < 0 ? -1 : await find(CL, gt + 1)
     if (e < 0) break
-    if (want) { const k = assetKeyOf(await text(j, gt + 1)), v = e > gt + 1 ? await text(gt + 1, e) : ''; if (k && v) assets[k] = assetTrim(v) }
+    if (want) { const k = assetKeyOf(await text(j, gt + 1)), v = e > gt + 1 ? await text(gt + 1, e) : ''; if (safeKey(k) && v) assets[k] = assetTrim(v) }
     i = e + CL.length
   }
   return { body, assets, shell: (await text(0, start)) + SCRIPT_CLOSE + (await text(i, N)) }
@@ -234,14 +234,46 @@ function docTextOf(d, keys) {
   // "<" 이스케이프: 문서 블록 안에 닫는 script 태그가 절대 생길 수 없다.
   return L.join('\n').replace(/</g, '\\u003c')
 }
+let _uaCache = { doc: null, rev: -1, set: null }
+const UA_BAD = /["\\\u0000-\u001f]/
+function scanAssets(root, out) {
+  if (!root) return
+  if (typeof root === 'string') {
+    if (root.length > 6 && root.charCodeAt(0) === 97 && root.startsWith('asset:') && !UA_BAD.test(root)) out.add(root.slice(6))
+    return
+  }
+  if (typeof root !== 'object') return
+  const stk = [root]
+  while (stk.length) {
+    const cur = stk.pop()
+    if (Array.isArray(cur)) {
+      for (let i = 0, len = cur.length; i < len; i++) {
+        const x = cur[i]
+        if (typeof x === 'string') {
+          if (x.length > 6 && x.charCodeAt(0) === 97 && x.startsWith('asset:') && !UA_BAD.test(x)) out.add(x.slice(6))
+        } else if (x && typeof x === 'object') stk.push(x)
+      }
+    } else {
+      for (const k in cur) {
+        const x = cur[k]
+        if (typeof x === 'string') {
+          if (x.length > 6 && x.charCodeAt(0) === 97 && x.startsWith('asset:') && !UA_BAD.test(x)) out.add(x.slice(6))
+        } else if (x && typeof x === 'object') stk.push(x)
+      }
+    }
+  }
+}
 function usedAssets(doc) {
+  if (doc === S.doc && _uaCache.doc === doc && _uaCache.rev === S.rev && _uaCache.set) return _uaCache.set
   const used = new Set()
-  const re = /"asset:([^"\\]+)"/g
-  const s = JSON.stringify(doc.pages) + extraAssetText(doc) + (doc.emojis ? JSON.stringify(doc.emojis) : '') // 사용자 이모지의 그림도 쓰는 자산
-    + (doc.icon ? JSON.stringify(doc.icon) : '') // 문서 아이콘으로 올린 그림
-    + (doc.people ? JSON.stringify(doc.people) : '') // 구성원 얼굴
-  let m
-  while ((m = re.exec(s))) used.add(m[1])
+  scanAssets(doc.pages, used)
+  if (doc.trash) scanAssets(doc.trash, used)
+  if (doc.templates) scanAssets(doc.templates, used)
+  if (doc.history) scanAssets(histForSave(doc), used)
+  if (doc.emojis) scanAssets(doc.emojis, used)
+  if (doc.icon) scanAssets(doc.icon, used)
+  if (doc.people) scanAssets(doc.people, used)
+  if (doc === S.doc) _uaCache = { doc, rev: S.rev, set: used }
   return used
 }
 /** 저장할 자산의 키(쓰는 것만, 문서에 든 차례) */

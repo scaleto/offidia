@@ -18,7 +18,7 @@ const OX = {
   xml: (t) => new DOMParser().parseFromString(t, 'application/xml'),
   on: (el) => { if (!el) return false; const v = OX.attr(el, 'val'); return v == null || !/^(0|false|off|none)$/i.test(v) },
 }
-const OFFICE_IMG = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' }
+const OFFICE_IMG = nullMap({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp' })
 const bytesToDataUrl = (u8, type) => new Promise((res, rej) => { const fr = new FileReader(); fr.onload = () => res(fr.result); fr.onerror = () => rej(fr.error); fr.readAsDataURL(new Blob([u8], { type })) })
 const MONO_FONT = /consolas|courier|mono|menlo|d2coding|lucida console|source code/i
 
@@ -206,6 +206,7 @@ function enexEntries(stem, text, R) {
       const dataEl = r.getElementsByTagName('data')[0]
       if (!dataEl) continue
       const b64 = dataEl.textContent.replace(/\s+/g, '')
+      if (b64.length > 34 * 1024 * 1024) continue
       let bytes
       try { bytes = Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0)) } catch { continue }
       res.set(md5hex(bytes), { mime: tagText(r, 'mime').trim() || 'application/octet-stream', b64, name: tagText(r, 'file-name').trim() })
@@ -229,7 +230,7 @@ function enmlToHtml(content, res, R, title) {
   for (const m of Array.from(root.querySelectorAll('en-media'))) {
     const r = res.get(str(m.getAttribute('hash')).toLowerCase())
     let rep
-    if (r && /^image\//i.test(r.mime)) { rep = d.createElement('img'); rep.setAttribute('src', `data:${r.mime};base64,${r.b64}`) }
+    if (r && /^image\/(png|jpe?g|gif|webp|bmp|avif|x-icon)$/i.test(r.mime)) { rep = d.createElement('img'); rep.setAttribute('src', `data:${r.mime};base64,${r.b64}`) }
     else {
       rep = d.createElement('span')
       rep.textContent = `📎 ${(r && r.name) || tt('첨부 파일')}`

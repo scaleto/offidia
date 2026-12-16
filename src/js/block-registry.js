@@ -18,7 +18,7 @@
 //   slash              슬래시 메뉴 항목 [{ t, label, hint, icon, kw, 그리고 다음 중 하나:
 //                        make(지금 블록) → 새 블록(들) [+ after(만든 블록들)] | convert(블록) 그 블록을 바꾼다 | run(블록, 편집 영역) 직접 처리 }]
 // 마우스로 블록 안을 누를 때 사각형 선택이 시작되지 않게 하려면 그 요소에 data-norubber 속성을 준다.
-const BLOCK_DEFS = {}
+const BLOCK_DEFS = Object.create(null)
 const MORE_SLASH = []
 function defineBlock(type, def) {
   BLOCK_DEFS[type] = def
@@ -30,6 +30,7 @@ const isHeading = (t) => t === 'h1' || t === 'h2' || t === 'h3'
 const isToggle = (b) => !!b && (b.type === 'toggle' || (!!b.toggle && isHeading(b.type)))
 
 function newBlock(type = 'p', extra = {}) {
+  if (type === 'columns' || type === 'column') _colsDirty = true
   const b = { id: uid('b'), type }
   if (BLOCK_DEFS[type]) { if (BLOCK_DEFS[type].init) BLOCK_DEFS[type].init(b) }
   else if (type === 'code') b.text = ''
@@ -46,9 +47,9 @@ function newPage(title = '', parent = null) {
   return { id: uid('p'), title, icon: '', parent, created: nowIso(), blocks: [newBlock('p')] }
 }
 
-function normalizeBlock(b, id) {
+function normalizeBlock(b, id, depth = 0) {
   const type = str(b.type) || 'p'
-  const out = { ...b, id, type }
+  const out = { ...cleanObj(b), id, type }
   const ind = Math.floor(Number(b.indent) || 0)
   if (ind > 0) out.indent = Math.min(8, ind); else delete out.indent
   if (BLOCK_DEFS[type]) { delete out.html; if (BLOCK_DEFS[type].normalize) BLOCK_DEFS[type].normalize(b, out) }
@@ -57,7 +58,7 @@ function normalizeBlock(b, id) {
   else if (type === 'page') out.page = str(b.page)
   else if (type === 'database') { out.db = str(b.db); delete out.html }
   else if (MEDIA_TYPES.has(type)) normalizeMedia(out, b)
-  else if (type === 'button') normalizeButton(out)
+  else if (type === 'button') normalizeButton(out, depth)
   else if (type === 'synced') normalizeSynced(out)
   else if (type !== 'divider') out.html = sanitizeInline(b.html)
   if (type === 'code' || type === 'image') normalizeMediaProps(out, b)
@@ -90,14 +91,12 @@ const DOC_ICON_DEFAULT = '📒'
 function normalizeDoc(raw) {
   if (!isObj(raw) || !Array.isArray(raw.pages)) return null
   if (raw.format && raw.format !== FORMAT) return null
-  const doc = { ...raw, format: FORMAT, version: Number.isInteger(raw.version) ? raw.version : 1 }
+  const doc = { ...cleanObj(raw), format: FORMAT, version: Number.isInteger(raw.version) ? raw.version : 1 }
   doc.docId = str(raw.docId) || uuid()
   doc.title = str(raw.title) || tt('내 노트')
-  // 문서 아이콘: 페이지 아이콘과 같은 형식(이모지 | 'asset:키' | 주소). 필드가 없으면(새 문서 · 예전 문서) 기본 아이콘, ""이면 아이콘 없음
   doc.icon = typeof raw.icon === 'string' ? raw.icon : DOC_ICON_DEFAULT
-  doc.assets = {}
-  // 자산: 이미지·미디어, 그리고 데이터베이스의 파일 속성에 담은 파일(data: 주소)
-  if (isObj(raw.assets)) for (const [k, v] of Object.entries(raw.assets)) if (validAssetData(str(v))) doc.assets[k] = v
+  doc.assets = Object.create(null)
+  if (isObj(raw.assets)) for (const [k, v] of Object.entries(raw.assets)) if (safeKey(k) && validAssetData(str(v))) doc.assets[k] = v
   // id는 페이지와 블록을 통틀어 유일하다. 중복은 바이트로부터 결정적으로 고친다.
   const seen = new Set()
   const fixId = (id, fallback) => {
@@ -107,11 +106,11 @@ function normalizeDoc(raw) {
     return v
   }
   doc.pages = raw.pages.filter(isObj).map((p, i) => {
-    const page = { ...p, id: fixId(p.id, `p${i}`), title: str(p.title), icon: str(p.icon), parent: str(p.parent) || null }
+    const page = { ...cleanObj(p), id: fixId(p.id, `p${i}`), title: str(p.title), icon: str(p.icon), parent: str(p.parent) || null }
     page.blocks = (Array.isArray(p.blocks) ? p.blocks : []).filter(isObj).map((b, j) => normalizeBlock(b, fixId(b.id, `${page.id}-b${j}`)))
     tidyColumns(page.blocks)
     if ('db' in p) { const db = normalizeDb(p.db); if (db) page.db = db; else delete page.db }
-    if ('props' in p) { if (isObj(p.props)) page.props = { ...p.props }; else delete page.props }
+    if ('props' in p) { if (isObj(p.props)) page.props = cleanObj(p.props); else delete page.props }
     if ('comments' in p) { const cm = normalizeComments(p.comments); if (cm) page.comments = cm; else delete page.comments }
     normalizePageLook(page)
     normalizePageTags(page)
@@ -142,7 +141,7 @@ function normalizeDoc(raw) {
 function parseDocText(text, assets) {
   try {
     const raw = JSON.parse(text)
-    if (assets && isObj(raw) && Object.keys(assets).length) raw.assets = { ...assets, ...(isObj(raw.assets) ? raw.assets : null) }
+    if (assets && isObj(raw) && Object.keys(assets).length) raw.assets = mergeAssets(assets, isObj(raw.assets) ? raw.assets : null)
     return normalizeDoc(demoLocalize(text, raw))
   } catch { return null }
 }

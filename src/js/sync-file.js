@@ -183,13 +183,23 @@ async function writeNow() {
 }
 
 // ---- 외부 변경 감지 -------------------------------------------------------------
+const validShellHtml = (sh) => typeof sh === 'string' && sh.slice(0, 4000).includes('<meta name="generator" content="offidia">') && !!locateDocBlock(sh)
+function safeAdoptedShell(r, handle) {
+  const local = F.shell || pristineShell()
+  if (!validShellHtml(r.shell)) return local
+  if (handle && (handle.cloud || handle.dav) && r.shell !== pristineShell() && r.shell !== F.shell) {
+    toast(tt('원격 파일의 앱 코드가 로컬과 달라 보안상 로컬 앱 셸을 유지합니다.'), 5000)
+    return local
+  }
+  return r.shell
+}
 async function diskChanged(handle, file) {
-  const r = await readDocFile(file) // 큰 파일은 조각으로 읽는다
+  const r = await readDocFile(file)
   if (F.handle !== handle) return
   if (r.body !== null && normBlock(r.body) === normBlock(F.lastBody) && sameAssets(r.assets, F.lastAssets)) {
-    // 문서는 그대로 — 앱 코드나 시각만 바뀌었다. 새 셸을 받아들이고 계속 쓴다.
-    const codeChanged = r.shell !== F.shell
-    F.shell = r.shell
+    const nextShell = safeAdoptedShell(r, handle)
+    const codeChanged = nextShell !== F.shell
+    F.shell = nextShell
     F.stamp = stampOf(file)
     if (codeChanged) toast(tt('파일의 앱 코드가 바뀌었습니다. 새로고침하면 새 코드가 적용됩니다.'), 5000)
     return
@@ -206,11 +216,14 @@ function applyDisk(incoming, r, file) {
   const caret = captureCaret(), scroll = ui.scroller.scrollTop
   endRun()
   checkpoint()
-  incoming.assets = { ...S.doc.assets, ...incoming.assets }
+  incoming.assets = mergeAssets(S.doc.assets, incoming.assets)
   S.doc = incoming
   S.rev++
   S.savedRev = S.rev
-  F.shell = r.shell
+  _colsDirty = true
+  invalidatePageIndex()
+  pruneBlobUrls()
+  F.shell = safeAdoptedShell(r, F.handle)
   F.stamp = F.seen = stampOf(file)
   F.lastBody = r.body
   F.lastAssets = r.assets

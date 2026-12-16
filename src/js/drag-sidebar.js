@@ -110,6 +110,7 @@ function dropPageInBody(id, t) {
     const at = blocks.indexOf(moved[0])
     const next = blocks.slice(at + 1).map(heldPage).find((q) => q && q !== p && q.parent === page.id)
     if (next) pages.splice(pages.indexOf(next), 0, p); else pages.push(p)
+    invalidatePageIndex()
     if (moves) p.updated = nowIso()
     page.updated = nowIso()
     S.expanded.add(page.id)
@@ -126,13 +127,16 @@ function movePageTo(id, targetId, zone) {
     pages.splice(pages.indexOf(p), 1)
     if (zone === 'in' || zone === 'first') {
       p.parent = t.id
+      invalidatePageIndex()
       const first = zone === 'first' && childPages(t.id)[0]
       if (first) pages.splice(pages.indexOf(first), 0, p); else pages.push(p)
+      invalidatePageIndex()
       S.expanded.add(t.id)
       lsSet(expandKey(), [...S.expanded])
     } else {
       p.parent = t.parent
       pages.splice(pages.indexOf(t) + (zone === 'after' ? 1 : 0), 0, p)
+      invalidatePageIndex()
     }
     const d = p.parent !== from && dbPageOf(p.parent)
     if (d) afterRowInsert(d, p) // 데이터베이스 안으로 옮겨 행이 됐다: ID 번호를 매긴다

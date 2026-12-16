@@ -10,7 +10,7 @@ function relPath(from, to) {
   while (i < a.length && i < b.length - 1 && a[i] === b[i]) i++
   return [...a.slice(i).map(() => '..'), ...b.slice(i).map(encSeg)].join('/')
 }
-const IMG_EXT = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif' }
+const IMG_EXT = nullMap({ png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', bmp: 'image/bmp', avif: 'image/avif' })
 function dataUrlBytes(url) {
   const m = /^data:([^;,]*)[^,]*?(;base64)?,/i.exec(str(url))
   if (!m) return null
@@ -80,17 +80,19 @@ function exportRelink(html, link) {
 }
 /** 모든 행·모든 속성(보기의 필터·숨김과 상관없이). 값은 다시 가져올 수 있는 모양으로. */
 function exportCsvAll(dbp) {
-  const props = dbp.db.props.filter((p) => p.type !== 'button') // 버튼에는 값이 없다
-  const cell = (s) => (/[",\n\r]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s)
+  const props = dbp.db.props.filter((p) => p.type !== 'button')
   const text = (r, p) => {
-    const v = propVal(r, p), t = effType(p) // csvOf와 같은 규칙(수식·롤업은 결과 유형으로)
-    if (t === 'checkbox') return v ? 'Yes' : 'No'
-    if (t === 'date') return str(v).replace('/', ' → ') // 기간은 "시작 → 끝" (가져올 때 다시 기간으로 읽는다)
-    if (t === 'number') return v == null ? '' : String(v) + (p.type === 'rollup' && str(p.calc).startsWith('percent') ? '%' : '')
-    if (t === 'files') return v.map((f) => (f.src.startsWith('asset:') ? f.name : f.src)).join(', ')
-    return valText(r, p)
+    const v = propVal(r, p), t = effType(p)
+    if (t === 'checkbox') return [v ? 'Yes' : 'No', false]
+    if (t === 'date') return [str(v).replace('/', ' → '), false]
+    if (t === 'number') {
+      const pct = p.type === 'rollup' && str(p.calc).startsWith('percent')
+      return [v == null ? '' : String(v) + (pct ? '%' : ''), v != null && Number.isFinite(Number(v)) && !pct]
+    }
+    if (t === 'files') return [v.map((f) => (f.src.startsWith('asset:') ? f.name : f.src)).join(', '), false]
+    return [valText(r, p), false]
   }
-  return [props.map((p) => cell(p.name)).join(','), ...dbRows(dbp).map((r) => props.map((p) => cell(text(r, p))).join(','))].join('\r\n')
+  return [props.map((p) => csvSafeCell(p.name)).join(','), ...dbRows(dbp).map((r) => props.map((p) => { const [s, num] = text(r, p); return csvSafeCell(s, num) }).join(','))].join('\r\n')
 }
 /** Markdown용 블록 사본: 멘션·페이지 링크·이미지·데이터베이스를 파일 사이의 상대 경로로 바꿔 기존 변환기(blocksToMarkdown)에 넘긴다 */
 function exportMdBlocks(p, ctx) {
@@ -204,9 +206,11 @@ ${COLOR_NAMES.map((c) => `.xdoc [data-color=${c}]{color:var(--t-${c})}.xdoc [dat
 /** 속성 값 하나 → HTML. 파일은 링크(파일에 담긴 것은 "이미지 포함"일 때 data: 주소로 함께), 관계형은 함께 내보내는 행으로 가는 링크. */
 function exportValHtml(r, p, ctx) {
   if (p.type === 'files') return fileList(r, p).map((f) => {
-    const own = f.src.startsWith('asset:'), href = own ? (ctx.images ? str(S.doc.assets[f.src.slice(6)]) : '') : /^https?:/i.test(f.src) || !/^[a-z][\w+.-]*:/i.test(f.src) ? f.src : ''
+    const own = f.src.startsWith('asset:'), key = own ? f.src.slice(6) : ''
+    let href = own ? (ctx.images && safeKey(key) && Object.hasOwn(S.doc.assets, key) ? str(S.doc.assets[key]) : '') : safeHref(safeFileSrc(f.src)) || ''
+    if (own && href && /^data:(text\/html|application\/xhtml\+xml|image\/svg\+xml)/i.test(href)) href = ''
     const n = escapeHtml(f.name)
-    return href ? `<a href="${escapeHtml(href)}"${own ? ` download="${n}"` : ''}>${n}</a>` : n
+    return href ? `<a href="${escapeHtml(href)}"${own ? ` download="${n}"` : ' rel="noopener noreferrer"'}>${n}</a>` : n
   }).join(', ')
   if (p.type === 'relation') return relRows(r, p).map((q) => { const href = ctx.link(q.id), t = escapeHtml(q.title || tt('제목 없음')); return href ? `<a href="${escapeHtml(href)}">${t}</a>` : t }).join(', ')
   return escapeHtml(valText(r, p))
@@ -225,8 +229,8 @@ function exportDbHtml(dbp, ctx, lk = '') {
  *  선 아이콘은 data-icon 에 값을 남겨 offidia 로 다시 가져올 때 그대로 살린다 */
 function exportIcon(icon, fallback, ctx) {
   if (isPageIcon(icon)) {
-    const c = pageIconOf(icon).color
-    return pageIconSvg(icon, { attrs: 'class="icon-svg"' + (c ? ' data-c="' + c + '"' : '') + ' data-icon="' + escapeHtml(icon) + '"' }) || escapeHtml(fallback)
+    const c = validColor(pageIconOf(icon).color)
+    return pageIconSvg(icon, { attrs: 'class="icon-svg"' + (c ? ' data-c="' + escapeHtml(c) + '"' : '') + ' data-icon="' + escapeHtml(icon) + '"' }) || escapeHtml(fallback)
   }
   if (!isIconImg(icon)) return escapeHtml(icon || fallback)
   const src = str(icon).startsWith('asset:') && !ctx.images ? '' : safeSrc(resolveSrc(icon))
@@ -253,7 +257,7 @@ function exportBlocksHtml(blocks, ctx) {
   const inline = (html) => exportRelink(html, ctx.link).replace(/<span data-color="([a-z_]+)">/g, (m0, c) => `<span data-color="${c}" class="highlight-${nc(c)}">`)
     .replace(/<span data-tex="([^"]*)">[^<]*<\/span>/g, (m0, t) => `<span class="imath" data-tex="${t}">${texToMathML(htmlToText(t), false)}</span>`) // 글 안의 수식은 MathML로
   const anchors = blocks.some((b) => b.type === 'toc') // 목차가 있으면 제목에 닻(id)을 단다
-  const col = (b, cls = '') => { const c = [cls, b.color ? 'block-color-' + nc(b.color) : ''].filter(Boolean).join(' '); return (b.color ? ` data-color="${b.color}"` : '') + (c ? ` class="${c}"` : '') }
+  const col = (b, cls = '') => { const bc = validColor(b.color), c = [cls, bc ? 'block-color-' + nc(bc) : ''].filter(Boolean).join(' '); return (bc ? ` data-color="${bc}"` : '') + (c ? ` class="${c}"` : '') }
   const kids = (n) => (n.kids.length ? `<div class="kids">${list(n.kids)}</div>` : '')
   const item = (n) => {
     const b = n.b, sub = n.kids.length ? list(n.kids) : ''
@@ -304,7 +308,8 @@ function exportBlocksHtml(blocks, ctx) {
       case 'image': {
         const asset = str(b.src).startsWith('asset:'), src = asset && !ctx.images ? '' : resolveSrc(b.src)
         if (!src) return kids(n)
-        return `<figure${b.align ? ` style="text-align:${b.align}"` : ''}><img src="${escapeHtml(src)}" alt="${escapeHtml(htmlToText(b.caption))}"${imageExportAttrs(b)}>${b.caption ? `<figcaption>${inline(b.caption)}</figcaption>` : ''}</figure>` + kids(n)
+        const al = b.align === 'center' || b.align === 'right' ? b.align : ''
+        return `<figure${al ? ` style="text-align:${al}"` : ''}><img src="${escapeHtml(src)}" alt="${escapeHtml(htmlToText(b.caption))}"${imageExportAttrs(b)}>${b.caption ? `<figcaption>${inline(b.caption)}</figcaption>` : ''}</figure>` + kids(n)
       }
       case 'page': {
         const q = pageById(b.page), href = q ? ctx.link(q.id) : null
@@ -320,7 +325,8 @@ function exportBlocksHtml(blocks, ctx) {
       case 'synced': return list(n.kids) // 동기화 블록: 머리 줄은 빼고 내용만
       case 'video': case 'audio': case 'file': case 'pdf': {
         // 파일에 담긴 미디어: "이미지 포함"이면 data: 주소로 함께 담는다(아니면 이름만)
-        const data = ctx.images && str(b.src).startsWith('asset:') ? S.doc.assets[b.src.slice(6)] : ''
+        const _ak = str(b.src).startsWith('asset:') ? b.src.slice(6) : ''
+        const data = ctx.images && safeKey(_ak) && Object.hasOwn(S.doc.assets, _ak) ? S.doc.assets[_ak] : ''
         return `<div${col(b)}>${mediaHtml(data ? { ...b, src: data, name: b.name || MEDIA_META[b.type].label } : b)}</div>` + kids(n)
       }
       default:

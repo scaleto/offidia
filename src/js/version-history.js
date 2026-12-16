@@ -10,7 +10,7 @@ const HIST_PAGE_BYTES = 1.5e6 // 페이지 하나의 기록
 const HIST_ALL_BYTES = 6e6 // 문서 전체의 기록
 const HIST_SIZE = new WeakMap() // 스냅샷은 고치지 않고 새로 만들므로 크기를 기억해 둔다
 const snapSize = (s) => { let n = HIST_SIZE.get(s); if (n == null) { n = JSON.stringify(s).length; HIST_SIZE.set(s, n) } return n }
-const HIST_KINDS = { auto: tt('자동 저장'), manual: tt('직접 저장'), restore: tt('복원 전') } // 키(kind)만 문서에 저장되고 값은 화면 글
+const HIST_KINDS = nullMap({ auto: tt('자동 저장'), manual: tt('직접 저장'), restore: tt('복원 전') }) // 키(kind)만 문서에 저장되고 값은 화면 글
 const H = { open: null, dirty: new Map() } // open: 지금 연 페이지의 { id, key, at, used } · dirty: 페이지 id → 타이머
 const histKey = (p) => JSON.stringify([p.title || '', p.icon || '', p.blocks || [], p.props || null])
 const histOf = (pageId) => historyOf().filter((s) => s.page === pageId)

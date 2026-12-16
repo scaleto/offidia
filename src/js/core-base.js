@@ -14,32 +14,59 @@ const APP_VERSION = '1.4.x'
 // 복제한 셸(PRISTINE)과 화면의 DOM이 자산을 한 벌씩 더 붙잡지 않게. 읽는 자리는 파일에서 읽을 때(splitDocHtml)와 같다: 문서 블록 바로 뒤에 이어진 것만.
 const ASSET_TYPE = 'application/offidia' + '+asset' // 이 코드 안에 블록의 첫머리가 그대로 적히지 않게 나눠 쓴다
 const assetTrim = (v) => (v.charCodeAt(0) <= 32 || v.charCodeAt(v.length - 1) <= 32 ? v.trim() : v) // 빈칸이 없으면 그대로(큰 글을 베끼지 않는다)
+const BAD_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
+const safeKey = (k) => typeof k === 'string' && k !== '' && !BAD_KEYS.has(k) && !(k in Object.prototype)
 const BOOT_ASSETS = (() => {
-  const out = {}, block = document.getElementById(DOC_BLOCK_ID)
+  const out = Object.create(null), block = document.getElementById(DOC_BLOCK_ID)
   for (let el = block && block.nextElementSibling; el && el.localName === 'script' && el.getAttribute('type') === ASSET_TYPE;) {
     const next = el.nextElementSibling, k = el.getAttribute('data-key'), v = el.textContent, gap = el.previousSibling
-    if (k && v) out[k] = assetTrim(v)
-    if (gap && gap.nodeType === 3 && !gap.data.trim()) gap.remove() // 블록 앞의 줄바꿈도: 셸에 남으면 저장할 때마다 빈 줄이 는다
+    if (safeKey(k) && v) out[k] = assetTrim(v)
+    if (gap && gap.nodeType === 3 && !gap.data.trim()) gap.remove()
     el.remove()
     el = next
   }
   return out
 })()
-// 부팅 직후, 런타임이 DOM을 바꾸기 전에 셸을 복제해 둔다.
-// 파일 핸들이 없을 때(다운로드 저장)만 쓰는 대체 경로다. 핸들이 있으면 디스크의 실제 바이트에 splice한다.
-const PRISTINE = document.cloneNode(true)
-const BOOT_BLOCK = (document.getElementById(DOC_BLOCK_ID)?.textContent || '').trim()
+const BOOT_HTML_OPEN = document.documentElement.cloneNode(false).outerHTML.replace(/<\/html>$/i, '')
+const BOOT_APP_SCRIPT = document.currentScript
+const BOOT_HEAD_NODES = Array.from(document.head.childNodes, (n) =>
+  n.nodeType === 1 && n.localName === 'style' ? n
+    : n.nodeType === 1 && n.id === DOC_BLOCK_ID ? n.cloneNode(false)
+      : n.cloneNode(true))
+const _bootDocEl = document.getElementById(DOC_BLOCK_ID)
+const BOOT_BLOCK = (_bootDocEl ? _bootDocEl.textContent : '').trim()
+if (_bootDocEl) _bootDocEl.textContent = ''
 const FILE_NAME = (() => { try { return decodeURIComponent(location.pathname.split('/').pop() || '') } catch { return '' } })()
 
 const $ = (sel, root = document) => root.querySelector(sel)
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel))
 const isObj = (v) => !!v && typeof v === 'object' && !Array.isArray(v)
 const str = (v) => (typeof v === 'string' ? v : '')
+function cleanObj(o) {
+  if (!isObj(o)) return {}
+  const out = {}
+  for (const k of Object.keys(o)) if (!BAD_KEYS.has(k)) out[k] = o[k]
+  return out
+}
+function nullMap(o) {
+  const m = Object.create(null)
+  if (o) for (const k of Object.keys(o)) if (!BAD_KEYS.has(k)) m[k] = o[k]
+  return m
+}
+function mergeAssets(a, b) {
+  const out = Object.create(null)
+  if (a) for (const k of Object.keys(a)) if (safeKey(k)) out[k] = a[k]
+  if (b) for (const k of Object.keys(b)) if (safeKey(k)) out[k] = b[k]
+  return out
+}
 const nowIso = () => new Date().toISOString()
 const uid = (p = 'b') => p + '-' + Math.random().toString(36).slice(2, 10)
 const uuid = () => (crypto.randomUUID ? crypto.randomUUID()
   : 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, (c) => { const r = (Math.random() * 16) | 0; return (c === 'x' ? r : (r & 3) | 8).toString(16) }))
-const escapeHtml = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c])
+const ESC_HTML = nullMap({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })
+const ESC_HTML_TEST = /[&<>"]/
+const ESC_HTML_RE = /[&<>"]/g
+const escapeHtml = (s) => { s = String(s); return ESC_HTML_TEST.test(s) ? s.replace(ESC_HTML_RE, (c) => ESC_HTML[c]) : s }
 
 /** 작은 엘리먼트 빌더. style은 문자열, on* 은 이벤트, dataset은 객체. */
 function h(tag, props, ...kids) {

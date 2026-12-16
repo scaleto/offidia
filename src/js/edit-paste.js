@@ -36,7 +36,7 @@ const EMOJI_HEAD = /^(\p{Extended_Pictographic}(?:\uFE0F|\u200D\p{Extended_Picto
  *  opt.image(주소, 대체 글자) → 이미지 블록의 src (가져오기: zip 안의 상대 경로를 자산으로).
  *  opt.breaks: 이어지는 줄도 줄바꿈으로(옵시디언 기본값 — 빈 줄 없는 줄들은 한 문단 안에서 줄을 바꾼다).
  *  opt.special(줄들, i, opt) → { blocks, last } | null: 코드 블록이 아닌 줄을 먼저 받아 블록으로 바꾼다(옵시디언 콜아웃 · 임베드). last는 쓴 마지막 줄 */
-function mdToBlocks(text, opt = {}) {
+function mdToBlocks(text, opt = {}, _depth = 0) {
   const out = []
   const lines = str(text).replace(/\r\n?/g, '\n').split('\n')
   const widths = [] // 지금까지 나온 들여쓰기 폭의 계단. 깊이 = 계단 수 (2칸·4칸·탭 들여쓰기를 모두 받는다)
@@ -58,7 +58,7 @@ function mdToBlocks(text, opt = {}) {
       const body = [], close = new RegExp('^\\s*' + m[1][0] + '{' + m[1].length + ',}\\s*$'), cut = new RegExp('^[ \\t]{0,' + ws.length + '}')
       while (++i < lines.length && !close.test(lines[i])) body.push(lines[i].replace(cut, ''))
       let lang = m[2].toLowerCase()
-      if (lang in LANG_ALIAS) lang = LANG_ALIAS[lang]
+      if (Object.hasOwn(LANG_ALIAS, lang)) lang = LANG_ALIAS[lang]
       addAll([newBlock('code', { text: body.join('\n'), lang })], lead)
       prev = null
       continue
@@ -85,7 +85,8 @@ function mdToBlocks(text, opt = {}) {
         if (!/^(img|hr)$/.test(tag) && !end.test(line)) while (++i < lines.length) { buf.push(lines[i]); if (end.test(lines[i])) break }
         let list
         if (tag === 'aside') {
-          const kids = mdToBlocks(buf.join('\n').replace(/^\s*<aside[^>]*>/i, '').replace(/<\/aside\s*>\s*$/i, ''), opt)
+          const innerMd = buf.join('\n').replace(/^\s*<aside[^>]*>/i, '').replace(/<\/aside\s*>\s*$/i, '')
+          const kids = _depth < 8 ? mdToBlocks(innerMd, opt, _depth + 1) : htmlToBlocks(innerMd)
           const first = kids[0] && kids[0].type === 'p' && !indentOf(kids[0]) ? kids.shift() : null
           let html = first ? first.html : '', icon = ''
           const em = html.match(EMOJI_HEAD)
@@ -102,7 +103,8 @@ function mdToBlocks(text, opt = {}) {
     }
     let join = false // 이 블록에 다음 줄을 이어 붙일 수 있는가
     if ((m = line.match(/^!\[([^\]]*)\]\(\s*<?([^)\s>]+)>?(?:\s+"[^"]*")?\s*\)$/))) {
-      const src = opt.image ? opt.image(m[2], m[1]) : /^(https?:|data:image\/)/i.test(m[2]) ? m[2] : ''
+      const _rawImg = opt.image ? opt.image(m[2], m[1]) : safeSrc(m[2])
+      const src = opt.image ? _rawImg : (/^https?:/i.test(_rawImg) || (/^data:image\//i.test(_rawImg) && !/^data:image\/svg\+xml/i.test(_rawImg) && _rawImg.length <= Math.ceil(FILE_MAX * 1.4))) ? _rawImg : ''
       // 노션은 대체 글자에 파일 이름을 넣는다 — 그건 캡션이 아니다
       b = newBlock('image', { src: str(src), caption: opt.join && m[1] && !/\.\w{2,5}$/.test(m[1]) && !/^(image|untitled)$/i.test(m[1]) ? mdInline(m[1]) : '' })
     }

@@ -30,7 +30,7 @@ const UPD = { info: null, checking: null, timer: 0, tried: 0, busy: false }
 // ---- 버전 ----
 /** '1.2.3' · 'v1.2.3-beta.1' → { n: [1, 2, 3], pre: 'beta.1' }. 모르는 모양이면 null */
 function verParse(v) {
-  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$/.exec(str(v).trim())
+  const m = /^v?(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z]+(?:\.[0-9A-Za-z]+)*))?$/.exec(str(v).trim())
   return m ? { n: [+m[1], +m[2], +m[3]], pre: m[4] || '' } : null
 }
 /** a가 b보다 새것이면 1, 같으면 0, 옛것이면 -1. 모르는 모양이 끼면 0 */
@@ -44,7 +44,7 @@ function verCmp(a, b) {
 }
 /** 알고 있는 새 버전 정보(없으면 null) */
 const updAvailable = () => { const i = UPD.info; return isObj(i) && !i.none && verCmp(i.version, APP_VERSION) > 0 ? i : null }
-const updAutoOn = () => { const v = lsGet(UPDATE_AUTO_KEY, null); return v == null ? !navigator.webdriver : !!v }
+const updAutoOn = () => lsGet(UPDATE_AUTO_KEY, false) === true
 function updError(name, message) { const e = new Error(message); e.name = name; return e }
 
 // ---- 확인 ----
@@ -80,7 +80,7 @@ function updCheck({ manual = false } = {}) {
     const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 20000)
     let r, j = null
     try {
-      r = await fetch(UPDATE_API, { headers: { Accept: 'application/vnd.github+json' }, cache: manual ? 'no-store' : 'default', signal: ctl.signal })
+      r = await fetch(UPDATE_API, { headers: { Accept: 'application/vnd.github+json' }, credentials: 'omit', referrerPolicy: 'no-referrer', cache: manual ? 'no-store' : 'default', signal: ctl.signal })
       if (r.ok) j = await r.json().catch(() => null)
     } catch {
       throw updError('NetworkError', ctl.signal.aborted ? tt('GitHub이 응답하지 않습니다') : tt('GitHub에 연결할 수 없습니다(오프라인?)'))
@@ -94,7 +94,7 @@ function updCheck({ manual = false } = {}) {
     const tag = isObj(j) ? str(j.tag_name).trim() : ''
     if (verParse(tag)) {
       info = { at: Date.now(), tag, version: tag.replace(/^v/, ''), name: str(j.name), notes: str(j.body).slice(0, 20000),
-        url: /^https:\/\/github\.com\//.test(str(j.html_url)) ? j.html_url : UPDATE_PAGE, published: str(j.published_at) }
+        url: str(j.html_url).startsWith('https://github.com/' + UPDATE_REPO + '/releases/') ? j.html_url : UPDATE_PAGE, published: str(j.published_at) }
     }
     updSave(info)
     return info
@@ -183,7 +183,7 @@ async function openUpdateDialog(err = null) {
     parts.push(h('p', null, tt('지금 버전 {current}', { current: APP_VERSION })
       + (last && last.at ? ' · ' + tt('마지막 확인 {time}', { time: new Date(last.at).toLocaleString(UI_DATE_LOCALE) }) : '')))
   }
-  parts.push(h('p', { class: 'x-note' }, h('a', { href: i ? i.url : UPDATE_PAGE, target: '_blank', rel: 'noopener' }, tt('GitHub에서 릴리즈 보기'))))
+  parts.push(h('p', { class: 'x-note' }, h('a', { href: i ? i.url : UPDATE_PAGE, target: '_blank', rel: 'noopener noreferrer' }, tt('GitHub에서 릴리즈 보기'))))
   parts.push(h('label', { class: 'x-row upd-auto' }, h('span', null, tt('시작할 때 새 버전 확인')), auto))
   const v = await modal({ title: i ? tt('새 버전 {version}', { version: i.version }) : tt('업데이트'), body: h('div', { class: 'upd-body' }, parts),
     actions: i
@@ -209,12 +209,32 @@ async function updFetch(info) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 90000)
   try {
     let r
-    try { r = await fetch(updateRawUrl(info.tag), { cache: 'no-store', signal: ctl.signal }) } catch {
+    try { r = await fetch(updateRawUrl(info.tag), { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer', signal: ctl.signal }) } catch {
       throw updError('NetworkError', ctl.signal.aborted ? tt('내려받기가 너무 오래 걸립니다') : tt('GitHub에 연결할 수 없습니다(오프라인?)'))
     }
     if (r.status === 404) throw updError('NotFoundError', tt('릴리즈 {tag}에 offidia.html이 없습니다. Publish 커맨드로 올린 릴리즈인지 확인하세요.', { tag: info.tag }))
     if (!r.ok) throw updError('HttpError', tt('새 버전을 받지 못했습니다 ({status})', { status: r.status }))
-    const html = await r.text()
+    const UPD_MAX = 25 * 1024 * 1024
+    const cl = Number(r.headers.get('content-length'))
+    if (Number.isFinite(cl) && cl > UPD_MAX) throw updError('InvalidFile', tt('새 버전 파일이 너무 큽니다'))
+    let html = ''
+    if (r.body && r.body.getReader) {
+      const rd = r.body.getReader(), dec = new TextDecoder()
+      let total = 0
+      try {
+        for (;;) {
+          const { done, value } = await rd.read()
+          if (done) break
+          total += value.byteLength
+          if (total > UPD_MAX) { await rd.cancel(); throw updError('InvalidFile', tt('새 버전 파일이 너무 큽니다')) }
+          html += dec.decode(value, { stream: true })
+        }
+        html += dec.decode()
+      } finally { try { rd.releaseLock() } catch {} }
+    } else {
+      html = await r.text()
+      if (html.length > UPD_MAX) throw updError('InvalidFile', tt('새 버전 파일이 너무 큽니다'))
+    }
     updCheckHtml(html, info.version)
     return html
   } finally { clearTimeout(timer) }
@@ -379,6 +399,6 @@ async function updFailed(err) {
     h('p', null, (err && err.message) || String(err)),
     h('p', null, tt('릴리즈 페이지에서 offidia.html을 내려받은 뒤 “받은 파일로…”를 눌러 그 파일을 고르면 같은 방법으로 업데이트합니다.'))),
   actions: [{ label: tt('닫기'), value: null }, { label: tt('릴리즈 페이지 열기'), value: 'page' }, { label: tt('받은 파일로…'), value: 'file', primary: true }] })
-  if (v === 'page') window.open((UPD.info && UPD.info.url) || UPDATE_PAGE, '_blank', 'noopener')
+  if (v === 'page') window.open((UPD.info && UPD.info.url) || UPDATE_PAGE, '_blank', 'noopener,noreferrer')
   if (v === 'file') updFromFile()
 }

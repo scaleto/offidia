@@ -68,8 +68,9 @@ async function discardCarried() {
   clearDraft()
   closeMenu(); hideFmt()
   S.doc = bootDoc() || starterDoc('new-' + cyrb53(location.origin + location.pathname).toString(36))
-  S.undo = []; S.redo = [] // 실행 취소로 버린 문서가 되살아나 이 파일에 저장되지 않게
+  S.undo = []; S.redo = []
   S.rev++
+  _colsDirty = true; invalidatePageIndex(); pruneBlobUrls()
   S.savedRev = S.rev
   S.carried = null
   if (!pageById(S.pageId)) S.pageId = S.doc.home
@@ -106,7 +107,8 @@ async function startNewDocument() {
   closeMenu(); closePop(); hideFmt(); hideGutter()
   const home = newPage('')
   S.doc = normalizeDoc({ format: FORMAT, version: 1, docId: uuid(), title: tt('새 문서'), home: home.id, modified: nowIso(), pages: [home] })
-  cloudHome = S.doc.docId // 클라우드 연결도 새 문서의 것만 찾는다
+  ASSET_BLOBS.clear(); _colsDirty = true; invalidatePageIndex(); pruneBlobUrls(true)
+  cloudHome = S.doc.docId
   S.detached = true
   S.carried = null
   S.undo = []; S.redo = [] // 실행 취소로 지금 문서가 되살아나 새 문서의 저장 대상에 쓰이지 않게
@@ -183,8 +185,9 @@ function checkDraft() {
     h('button', { onclick: () => { clearDraft(); hideBanner(); cloudAfterDraft(false) } }, tt('버리기')),
     h('button', { class: 'primary', onclick: () => {
       hideBanner(); endRun(); checkpoint()
-      doc.assets = { ...S.doc.assets, ...doc.assets }
+      doc.assets = mergeAssets(S.doc.assets, doc.assets)
       S.doc = doc
+      _colsDirty = true; invalidatePageIndex(); pruneBlobUrls()
       touched(); renderAll()
       if (F.handle) toast(tt('임시본을 복구했습니다. 연결된 곳에 저장합니다.'), 4000)
       else toast(tt('임시본을 복구했습니다. 편집 모드에서 파일에 연결하거나 Ctrl+S로 저장하세요.'), 5000)

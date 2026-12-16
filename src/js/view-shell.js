@@ -4,9 +4,21 @@
 const ui = {}
 const PH = { p: tt("'/'를 입력해 명령어 사용"), h1: tt('제목 1'), h2: tt('제목 2'), h3: tt('제목 3'), bullet: tt('목록'), number: tt('목록'),
   todo: tt('할 일'), toggle: tt('토글'), quote: tt('인용'), callout: tt('내용을 입력하세요') }
-const lsGet = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v) } catch { return d } }
+const LS_RAW = new Map()
+addEventListener('storage', (e) => { if (e.key == null) LS_RAW.clear(); else LS_RAW.delete(e.key) })
+const lsGet = (k, d) => {
+  try {
+    let v
+    if (LS_RAW.has(k)) v = LS_RAW.get(k)
+    else { v = localStorage.getItem(k); LS_RAW.set(k, v === null ? undefined : v); if (v === null) v = undefined }
+    return v === undefined ? d : JSON.parse(v)
+  } catch { return d }
+}
 const lsSet = (k, v) => {
-  try { if (v == null) localStorage.removeItem(k); else localStorage.setItem(k, JSON.stringify(v)) } catch { /* 용량 초과 등 */ }
+  try {
+    if (v == null) { localStorage.removeItem(k); LS_RAW.set(k, undefined) }
+    else { const s = JSON.stringify(v); localStorage.setItem(k, s); LS_RAW.set(k, s) }
+  } catch { /* 용량 초과 등 */ }
   window.offidiaMobile?.rememberSetting(k, v)
 }
 

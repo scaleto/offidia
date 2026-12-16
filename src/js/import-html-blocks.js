@@ -5,8 +5,8 @@ const BLOCK_TAGS = new Set(['ADDRESS', 'ARTICLE', 'ASIDE', 'BLOCKQUOTE', 'CAPTIO
 const BLOCK_SEL = Array.from(BLOCK_TAGS).join(',').toLowerCase()
 const SKIP_TAGS = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'META', 'LINK', 'TITLE', 'HEAD', 'IFRAME', 'OBJECT', 'EMBED',
   'SVG', 'MATH', 'CANVAS', 'VIDEO', 'AUDIO', 'BUTTON', 'SELECT', 'TEXTAREA', 'INPUT', 'COLGROUP'])
-const LANG_ALIAS = { js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python', sh: 'bash', shell: 'bash', zsh: 'bash',
-  'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', yml: 'yaml', md: 'markdown', ps1: 'powershell', plain: '', plaintext: '', text: '', 'plain text': '' }
+const LANG_ALIAS = nullMap({ js: 'javascript', jsx: 'javascript', ts: 'typescript', tsx: 'typescript', py: 'python', sh: 'bash', shell: 'bash', zsh: 'bash',
+  'c++': 'cpp', 'c#': 'csharp', cs: 'csharp', yml: 'yaml', md: 'markdown', ps1: 'powershell', plain: '', plaintext: '', text: '', 'plain text': '' })
 const isBlockEl = (n) => n.nodeType === 1 && BLOCK_TAGS.has(n.tagName) && !isInlineBox(n)
 // style="display:inline"인 <div>는 글 속의 칸이다(노션은 인라인 코드를 <div class="notion-inline-code-container">로 감싼다)
 const isInlineBox = (n) => n.tagName === 'DIV' && /(^|;)\s*display\s*:\s*inline\s*(;|$)/i.test(n.getAttribute('style') || '') && !n.querySelector(BLOCK_SEL)
@@ -117,16 +117,21 @@ function htmlToBlocks(html) {
   const codeCaps = new Set() // 코드 블록의 캡션으로 읽은 <p class="code-cap">
   const walkInto = (nodes, ctx) => { const box = doc.createElement('div'); box.append(...nodes); walk(box, ctx); flush(ctx) }
 
+  let _hDepth = 0
   function walk(parent, ctx) {
-    for (const n of Array.from(parent.childNodes)) {
-      if (n.nodeType === 3) { buf.push(n); continue }
-      if (n.nodeType !== 1 || SKIP_TAGS.has(n.tagName)) continue
-      if (isBlockEl(n)) { flush(ctx); block(n, ctx) }
-      else if (hasBlockInside(n)) walk(n, ctx) // 블록을 품은 인라인: 구글 문서의 <b id="docs-internal-guid…">, <a><img></a>
-      else buf.push(n)
-    }
+    if (++_hDepth > 64) { const t = parent.textContent; if (t) buf.push(doc.createTextNode(t)); _hDepth--; return }
+    try {
+      for (const n of Array.from(parent.childNodes)) {
+        if (n.nodeType === 3) { buf.push(n); continue }
+        if (n.nodeType !== 1 || SKIP_TAGS.has(n.tagName)) continue
+        if (isBlockEl(n)) { flush(ctx); block(n, ctx) }
+        else if (hasBlockInside(n)) walk(n, ctx)
+        else buf.push(n)
+      }
+    } finally { _hDepth-- }
   }
   function block(el, ctx) {
+    if (_hDepth > 64) { const t = el.textContent; if (t) emit(newBlock('p', { html: escapeHtml(t) }), ctx); return }
     const tag = el.tagName, color = colorOf(el), cls = classOf(el)
     const c = color ? { ...ctx, color } : ctx
     if (/^H[1-6]$/.test(tag)) { walk(el, c); flush(c, 'h' + Math.min(3, +tag[1])); return }
@@ -259,7 +264,7 @@ function htmlToBlocks(html) {
     const c = el.querySelector('code')
     const m = `${c ? classOf(c) : ''} ${classOf(el)}`.match(/(?:language|lang)-([\w#+.-]+)/i)
     let lang = (m ? m[1] : (c && c.getAttribute('data-language')) || el.getAttribute('data-language') || '').toLowerCase()
-    if (lang in LANG_ALIAS) lang = LANG_ALIAS[lang]
+    if (Object.hasOwn(LANG_ALIAS, lang)) lang = LANG_ALIAS[lang]
     const b = emit(newBlock('code', { text: el.textContent.replace(/\n$/, ''), lang }), ctx)
     if (/white-space\s*:\s*pre-wrap/i.test(el.getAttribute('style') || '')) b.wrap = true
     const cap = el.nextElementSibling // offidia의 HTML 내보내기: <pre> 바로 뒤의 <p class="code-cap">
@@ -280,11 +285,12 @@ function htmlToBlocks(html) {
     return true
   }
   function image(el, ctx, caption) {
-    let src = (el.getAttribute('src') || el.getAttribute('data-src') || (el.getAttribute('srcset') || '').trim().split(/\s+/)[0] || '').trim()
+    let src = cleanUrlRaw(el.getAttribute('src') || el.getAttribute('data-src') || (el.getAttribute('srcset') || '').trim().split(/\s+/)[0] || '')
     if (src.startsWith('//')) src = 'https:' + src
-    else if (/^\/image\//.test(src)) src = 'https://www.notion.so' + src // 노션이 상대 주소로 줄 때
-    if (/^data:image\//i.test(src)) { const key = 'img-' + cyrb53(src).toString(36); S.doc.assets[key] = src; src = 'asset:' + key }
-    else if (!/^https?:/i.test(src)) src = '' // blob:, file:, attachment: … 이 페이지에서는 읽을 수 없는 주소
+    else if (/^\/image\//.test(src)) src = 'https://www.notion.so' + src
+    src = safeSrc(src)
+    if (/^data:image\//i.test(src) && !/^data:image\/svg\+xml/i.test(src) && src.length <= Math.ceil(FILE_MAX * 1.4)) { const key = 'img-' + cyrb53(src).toString(36); S.doc.assets[key] = src; src = 'asset:' + key }
+    else if (!/^https?:/i.test(src)) src = ''
     emit(newBlock('image', { src, caption: caption || '', ...imageImportProps(el) }), ctx)
   }
   function table(el, ctx) {
@@ -439,7 +445,7 @@ function onPageClick(e) {
     if (S.mode === 'edit' && !(e.ctrlKey || e.metaKey) && !a.hasAttribute('data-page')) return
     e.preventDefault()
     if (href.startsWith('#')) location.hash = href
-    else window.open(href, '_blank', 'noopener')
+    else window.open(href, '_blank', 'noopener,noreferrer')
     return
   }
   if (pageLocked()) return
