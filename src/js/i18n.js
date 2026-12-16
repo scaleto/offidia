@@ -42,10 +42,13 @@ const UI_DATE_LOCALE = (() => {
   return saved && uiLocaleBase(saved) === UI_LANG && uiLocaleOk(saved) ? saved : UI_REGION_AUTO
 })()
 document.documentElement.lang = UI_LANG
+const EXT_ES_KEY = 'offidia:ext-es'
+const EXT_ES_ON = (() => { try { return localStorage.getItem(EXT_ES_KEY) === '1' } catch { return false } })()
+if (EXT_ES_ON) document.documentElement.lang = 'es'
 
 let uiPlural = null
 function tt(src, vars, ctx) {
-  const dict = I18N[UI_LANG]
+  const dict = I18N[EXT_ES_ON ? 'en' : UI_LANG]
   let s = null
   if (dict) {
     if (ctx && Object.prototype.hasOwnProperty.call(dict, ctx + '::' + src)) s = dict[ctx + '::' + src]
@@ -59,6 +62,7 @@ function tt(src, vars, ctx) {
     const cat = n == null ? 'other' : uiPlural ? uiPlural.select(n) : n === 1 ? 'one' : 'other'
     s = s[cat] != null ? s[cat] : s.other != null ? s.other : src
   }
+  if (EXT_ES_ON && typeof ES_UI === 'object' && ES_UI && typeof s === 'string' && Object.prototype.hasOwnProperty.call(ES_UI, s)) s = ES_UI[s]
   return vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (Object.prototype.hasOwnProperty.call(vars, k) && vars[k] != null ? String(vars[k]) : m)) : s
 }
 
@@ -150,6 +154,7 @@ async function setUiLang(lang) {
   if (S.detached && !F.handle && dirty() && !(await modal({ title: tt('저장하지 않은 새 문서'),
     body: tt('언어를 바꾸면 창을 다시 열어 이 HTML 파일의 문서로 돌아갑니다. 저장하지 않은 새 문서는 사라집니다. 먼저 Ctrl+S로 저장하세요.'),
     actions: [{ label: tt('취소'), value: false }, { label: tt('저장하지 않고 바꾸기'), value: true, danger: true }] }))) return
+  try { localStorage.removeItem(EXT_ES_KEY) } catch { /* 저장소를 못 쓰는 환경 */ }
   await uiSettingReload(UI_LANG_KEY, next)
 }
 /** 부팅 때 정하는 화면 설정(언어 · 지역 형식)을 기억하고, 저장을 마친 뒤 다시 연다. next = null 이면 지운다(브라우저 설정 따르기). */
@@ -166,7 +171,7 @@ async function uiSettingReload(key, next) {
 }
 function openUiLangMenu(rect) {
   const saved = lsGet(UI_LANG_KEY, null)
-  const item = (code, label) => ({ label: label + ((saved || null) === code ? '  ✓' : ''), action: () => { if ((saved || null) !== code) void setUiLang(code) } })
+  const item = (code, label) => ({ label: label + ((!EXT_ES_ON && (saved || null) === code) ? '  ✓' : ''), action: () => { if (EXT_ES_ON || (saved || null) !== code) void setUiLang(code) } })
   openMenu(rect, [{ section: tt('언어') + (UI_LANG === 'en' ? '' : ' · Language') },
     item(null, tt('브라우저 설정 따르기')), ...Object.keys(UI_LANGS).map((c) => item(c, UI_LANGS[c]))], { keyboard: true })
 }

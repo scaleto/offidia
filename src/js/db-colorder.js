@@ -21,6 +21,7 @@ function orderInsert(dbId, viewId, propId, refId, after) {
   const v = viewId && viewOf(dbId, viewId)
   if (v && Array.isArray(v.order) && v.order.length) moveCol(dbId, viewId, propId, refId, !!after)
 }
+const CF_COLORS_SET = new Set(['red', 'orange', 'yellow', 'green', 'blue', 'purple', 'gray'])
 function normalizeViewExtras(out, ids) {
   if (Array.isArray(out.wrapCols)) out.wrapCols = [...new Set(out.wrapCols.filter((id) => ids.has(id)))]
   if (!Array.isArray(out.wrapCols) || !out.wrapCols.length) delete out.wrapCols
@@ -29,6 +30,11 @@ function normalizeViewExtras(out, ids) {
   if (Array.isArray(out.order)) { const seen = new Set(); out.order = out.order.filter((x) => ids.has(x) && !seen.has(x) && seen.add(x)) }
   if (!Array.isArray(out.order) || !out.order.length) delete out.order
   if (out.open !== 'center' && out.open !== 'full') delete out.open // 기본은 옆 창
+  if (Array.isArray(out.cond)) {
+    out.cond = out.cond.filter((r) => isObj(r) && ids.has(r.prop) && typeof r.op === 'string')
+      .map((r) => ({ prop: r.prop, op: r.op, value: r.value == null ? '' : String(r.value), color: CF_COLORS_SET.has(r.color) ? r.color : 'blue', scope: r.scope === 'cell' ? 'cell' : 'row' }))
+    if (!out.cond.length) delete out.cond
+  } else delete out.cond
 }
 /** 표 머리글을 끌어 열 순서 바꾸기 */
 function bindColDrag(th, dbId, viewId, propId) {

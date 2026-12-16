@@ -41,6 +41,7 @@ function boot(mobile) {
   if (pendingJump) flushBlockJump(); else applyOpenBottom()
   changeHooks.push(onDocChanged)
   initInputExtras()
+  extInit()
   if (mobile) return
   if (broken) {
     showBanner('broken', [h('span', null, svgIcon('triangle-alert')), h('span', { class: 'grow' },

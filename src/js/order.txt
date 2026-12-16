@@ -7,6 +7,7 @@ i18n-zh.js
 demo-zh.js
 i18n-ja.js
 demo-ja.js
+ext-es.js
 icons-data.js
 icons.js
 logo.js
@@ -148,5 +149,6 @@ doc-split.js
 drop-files.js
 events.js
 motion.js
+offidia-ext.js
 boot.js
 api.js

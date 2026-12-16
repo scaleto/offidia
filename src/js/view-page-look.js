@@ -392,7 +392,8 @@ function viewerZoomControl() {
 function pageLookItems(anchor) {
   const p = curPage()
   const zoom = { control: viewerZoomControl() }
-  if (S.mode !== 'edit' || !p) return [zoom]
+  const tools = typeof extToolItems === 'function' ? extToolItems(anchor) : []
+  if (S.mode !== 'edit' || !p) return [zoom, ...tools]
   const tog = (label, icon, key, hint) => ({ label, icon, hint, toggle: !!p[key], action: () => { setPageLook(p.id, key, !p[key]); openMoreMenu(anchor) } })
   return [
     zoom,
@@ -401,6 +402,7 @@ function pageLookItems(anchor) {
     !p.db && !p.locked && tog(tt('맨 아래에서 열기'), '↓', 'openBottom'),
     tog(p.db ? tt('데이터베이스 잠금') : tt('페이지 잠금'), p.locked ? '🔒' : '🔓', 'locked', p.db ? tt('보기와 속성 구조를 바꾸지 못하게') : tt('실수로 고치지 못하게')),
     !p.db && !p.locked && { label: tt('페이지 사용자 지정'), icon: '⚙', hint: tt('백링크 · 페이지 댓글'), action: () => openPageCustomize(anchor) },
+    ...tools,
   ].filter(Boolean)
 }
 /** 페이지 사용자 지정: 백링크(접어 두기·펼쳐 두기·숨기기), 페이지 맨 위 댓글(보이기·숨기기) */

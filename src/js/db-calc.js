@@ -140,6 +140,7 @@ function dbViewFix(db, v) {
   } else delete v.calc
   const cp = isObj(v.colCalc) && byId.get(v.colCalc.prop)
   if (!cp || !calcsFor(cp).includes(v.colCalc.fn)) delete v.colCalc
+  if (Array.isArray(v.cond)) { v.cond = v.cond.filter((r) => isObj(r) && byId.has(r.prop)); if (!v.cond.length) delete v.cond }
 }
 function normGroupCfg(c) {
   if (!isObj(c)) return null

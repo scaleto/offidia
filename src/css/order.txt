@@ -55,4 +55,5 @@ comments.css
 icons.css
 datetime.css
 motion.css
+offidia-ext.css
 responsive-print.css

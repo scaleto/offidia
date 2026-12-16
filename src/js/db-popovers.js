@@ -1003,7 +1003,8 @@ function openViewSettings(dbId, viewId, anchor, initialSection = '') {
         ...(S.pageId !== dbId ? [entry('source', 'database', tt('데이터베이스'), dbp.title, () => { closePop(); go(dbId) }, false)] : []), // 기본 append는 null을 "null" 글자로 넣는다
         entry('properties', 'list', labels.properties, '', () => select('properties', '.vsettings-back')),
         entry('automation', 'zap', tt('자동화'), '', () => openAutomations(dbId, origin)),
-        entry('pagelayout', 'layout-template', tt('페이지 레이아웃'), '', () => openRowLayout(dbId)))
+        entry('pagelayout', 'layout-template', tt('페이지 레이아웃'), '', () => openRowLayout(dbId)),
+        entry('cond', 'palette', tt('조건부 서식'), Array.isArray(view.cond) && view.cond.length ? String(view.cond.length) : '', () => { closePop(); extOpenCondFormat(dbId, viewId) }))
       hierSettingsRows(box, dbId, viewId, at) // 하위 항목 · 종속성
     }
     const acts = h('div', { class: 'acts' })
@@ -1012,6 +1013,7 @@ function openViewSettings(dbId, viewId, anchor, initialSection = '') {
       if (viewList(dbId, viewId).length > 1) acts.append(popBtn(tt('🗑 보기 삭제'), () => { closePop(); dbCommit(() => { const l = viewList(dbId, viewId), i = l.findIndex((v) => v.id === viewId); if (i >= 0 && l.length > 1) l.splice(i, 1) }) }, 'danger'))
     }
     acts.append(popBtn(tt('⤓ CSV로 내보내기'), () => { closePop(); exportCsv(dbId, viewId) }))
+    acts.append(popBtn(tt('📅 날짜 내보내기 (.ics)'), () => { closePop(); extExportDbIcs(dbId, viewId) }))
     if (edit) acts.append(popBtn(tt('⤒ CSV 가져오기 (행 추가)'), () => { closePop(); pickFile('.csv,.tsv,text/csv,text/plain', (text) => importCsv(dbId, text)) }))
     if (edit) acts.append(popBtn(tt('⇄ CSV 합치기 (열 연결 · 갱신)'), () => { closePop(); pickFile('.csv,.tsv,text/csv,text/plain', (text) => mergeCsv(dbId, text)) }))
     if (!edit && S.pageId !== dbId) acts.append(popBtn(tt('↗ 전체 페이지로 열기'), () => { closePop(); go(dbId) }))

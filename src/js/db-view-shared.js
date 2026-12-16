@@ -109,6 +109,7 @@ function viewDropPropExtra(v, propId) {
   if (v.chart) { if (v.chart.x === propId) delete v.chart.x; if (v.chart.y === propId) delete v.chart.y; if (v.chart.group === propId) delete v.chart.group }
   if (v.form && Array.isArray(v.form.fields)) v.form.fields = v.form.fields.filter((q) => q.prop !== propId)
   if (v.timeline) { if (v.timeline.end === propId) delete v.timeline.end; if (Array.isArray(v.timeline.cols)) v.timeline.cols = v.timeline.cols.filter((x) => x !== propId) }
+  if (Array.isArray(v.cond)) { v.cond = v.cond.filter((r) => r.prop !== propId); if (!v.cond.length) delete v.cond }
 }
 /** 보기 막대의 "새로 만들기": 처리했으면 true */
 function newRowExtra(dbId, viewId, view) {

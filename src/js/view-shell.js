@@ -33,8 +33,13 @@ function buildShell() {
   ui.remindBadge = h('span', { class: 'remind-count', hidden: true, 'aria-hidden': 'true' })
   ui.remindBtn = h('button', { class: 'tb-btn remind-btn', type: 'button', title: tt('수신함'), 'aria-haspopup': 'menu',
     onclick: (e) => openReminderList(e.currentTarget) }, svgIcon('inbox'), ui.remindBadge)
+  ui.extTodoBadge = h('span', { class: 'ext-badge', hidden: true, 'aria-hidden': 'true' })
+  ui.extTodoBtn = h('button', { class: 'tb-btn ext-side-btn', type: 'button', title: tt('전체 할 일 (Alt+Shift+T)'), 'aria-haspopup': 'menu',
+    onclick: (e) => extOpenTodos(e.currentTarget) }, '☑', ui.extTodoBadge)
+  ui.extTagBtn = h('button', { class: 'tb-btn ext-side-btn', type: 'button', title: tt('태그'), 'aria-haspopup': 'menu',
+    onclick: (e) => extOpenTags(e.currentTarget) }, '#')
   ui.sidebar = h('aside', { class: 'sidebar' },
-    h('div', { class: 'side-header' }, ui.remindBtn,
+    h('div', { class: 'side-header' }, ui.remindBtn, ui.extTodoBtn, ui.extTagBtn,
       h('button', { class: 'tb-btn side-new', type: 'button', title: tt('신규'), 'aria-haspopup': 'menu',
         onclick: (e) => openSideNewMenu(e.currentTarget) }, svgIcon('square-pen'))),
     h('button', { class: 'side-btn', onclick: openSearch }, sideIcon('🔍'), tt('검색'), h('span', { style: 'margin-left:auto;font-size:12px;color:var(--faint)' }, shortcutLabel('Ctrl+P'))),
