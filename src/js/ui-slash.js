@@ -56,16 +56,31 @@ function openSlash(el, id, start, fromPlus = false) {
   slash = ctx
 }
 function closeSlash() { if (slash) closeMenu() }
+function slashInsItems() {
+  const d = new Date()
+  return [
+    { t: 'ins-date', label: tt('날짜'), hint: fmtSlashDate(d), icon: '📅', kw: 'date today day insert 날짜 오늘' },
+    { t: 'ins-time', label: tt('시간'), hint: fmtSlashTime(d), icon: '🕒', kw: 'time now clock hour insert 시간 시각 현재' },
+  ]
+}
+function slashCusItems() {
+  const out = slashCmds().map((c) => {
+    const first = expandSlashText(c.text).split('\n')[0]
+    return { t: 'ins-c:' + c.id, label: c.name, hint: first.length > 48 ? first.slice(0, 48) + '…' : first, icon: '⚡', kw: 'custom snippet 사용자 명령' }
+  })
+  out.push({ t: 'ins-manage', label: out.length ? tt('사용자 지정 명령 관리…') : tt('사용자 지정 명령 추가…'), hint: tt('나만의 / 명령 만들기'), icon: '＋', kw: 'custom command snippet manage add new settings 사용자 명령 관리 추가' })
+  return out
+}
 function slashItems(q, ctx) {
   q = q.trim().toLowerCase()
   const pick = (items) => items.filter((it) => !q || (it.label + ' ' + it.kw + ' ' + it.t).toLowerCase().includes(q))
     .map((it) => ({ label: it.label, hint: it.hint, icon: it.icon, action: () => applySlash(it.t, ctx) }))
-  const list = pick(SLASH_ITEMS), more = pick(MORE_SLASH), dbs = pick(DB_SLASH)
-  if (q) return withColorSlash(q, ctx, [...list, ...more, ...dbs])
+  const list = pick(SLASH_ITEMS), more = pick(MORE_SLASH), dbs = pick(DB_SLASH), ins = pick(slashInsItems()), cus = pick(slashCusItems())
+  if (q) return withColorSlash(q, ctx, [...list, ...ins, ...cus, ...more, ...dbs])
   // 걸러 찾지 않을 때는 구획으로 나눈다: 기본 블록 · 미디어 · 고급 블록(표·다단·수식·버튼·동기화…) · 데이터베이스
   const part = (set) => pick(SLASH_ITEMS.filter((it) => set.has(it.t)))
   return withColorSlash(q, ctx, [{ section: tt('기본 블록') }, ...pick(SLASH_ITEMS.filter((it) => !SLASH_MEDIA.has(it.t) && !SLASH_ADV.has(it.t))),
-    { section: tt('미디어') }, ...part(SLASH_MEDIA), { section: tt('고급 블록') }, ...more, ...part(SLASH_ADV), { section: tt('데이터베이스') }, ...dbs])
+    { section: tt('삽입') }, ...ins, { section: tt('사용자 지정 명령') }, ...cus, { section: tt('미디어') }, ...part(SLASH_MEDIA), { section: tt('고급 블록') }, ...more, ...part(SLASH_ADV), { section: tt('데이터베이스') }, ...dbs])
 }
 function updateSlash() {
   const ctx = slash
@@ -86,6 +101,7 @@ function applySlash(t, ctx) {
   rangeOf(el, ctx.start, end).deleteContents()
   const empty = !el.textContent.trim()
   if (t.startsWith('db-')) { createDbFromSlash(t.slice(3), b, el, empty); return }
+  if (t.startsWith('ins-')) { slashInsert(t, b, el, ctx); return }
   if (XTYPE_INIT[t]) { slashExtra(t, b, el, empty); return }
   if (t === 'link') { syncEditable(el); touched(); openLinkMenu(el, b.id, caretOffset(el), '', true); return }
   if (t === 'template') { commit(() => syncEditable(el), { render: false }); openTemplates({ mode: 'insert', blockId: b.id }); return }
@@ -118,3 +134,50 @@ function applySlash(t, ctx) {
   else focusEditable(focusId, 'end')
 }
 
+
+function slashInsert(t, b, el, ctx) {
+  if (t === 'ins-manage') { syncEditable(el); touched(); openSlashCmds(); return }
+  const d = new Date()
+  let text = ''
+  if (t === 'ins-date') text = fmtSlashDate(d)
+  else if (t === 'ins-time') text = fmtSlashTime(d)
+  else { const c = slashCmds().find((x) => 'ins-c:' + x.id === t); if (c) text = expandSlashText(c.text, d) }
+  if (!text) { syncEditable(el); touched(); return }
+  setCaret(el, ctx.start)
+  if (b.type === 'code') { codeInsert(el, b, text); return }
+  if (!/\n/.test(text.trim())) { document.execCommand('insertText', false, text.trim()); return }
+  const list = mdToBlocks(text)
+  if (list.length) pasteBlocks(list, el, b)
+}
+function openSlashCmds() {
+  if ($('.modal-back')) return
+  closePop()
+  const now = new Date()
+  const list = h('div', { class: 'sc-list' })
+  const row = (c) => {
+    const name = h('input', { type: 'text', class: 'sc-name', maxlength: '60', placeholder: tt('이름 (예: signature)'), 'aria-label': tt('명령 이름'), autocomplete: 'off', spellcheck: 'false' })
+    const text = h('textarea', { class: 'sc-text', rows: '2', maxlength: '5000', placeholder: tt('넣을 글'), 'aria-label': tt('넣을 글'), spellcheck: 'false' })
+    name.value = str(c.name)
+    text.value = str(c.text)
+    const r = h('div', { class: 'sc-row' }, name, text, h('button', { type: 'button', class: 'sc-del', title: tt('삭제'), 'aria-label': tt('삭제'), onclick: () => r.remove() }, '✕'))
+    r.dataset.id = str(c.id)
+    return r
+  }
+  for (const c of slashCmds()) list.append(row(c))
+  if (!list.children.length) list.append(row({}))
+  const add = h('button', { type: 'button', class: 'sc-add', onclick: () => { const r = row({}); list.append(r); r.querySelector('.sc-name').focus() } }, tt('명령 추가'))
+  const note = h('p', { class: 'x-note' }, tt('/ 와 명령 이름을 입력하면 해당 글이 들어갑니다. 여러 줄 글은 블록(Markdown 지원)으로 들어가며, 이 파일 안에 저장됩니다.') + ' ' + tt('자리 표시:') + ' {date} → ' + fmtSlashDate(now) + ' · {time} → ' + fmtSlashTime(now) + ' · {datetime} · {isodate}')
+  const body = h('div', { class: 'x-form sc-form' }, list, add, note)
+  const done = modal({ title: tt('사용자 지정 슬래시 명령'), body, actions: [{ label: tt('취소') }, { label: tt('저장'), primary: true, run: () => {
+    const raw = [...list.children].map((r) => ({ id: r.dataset.id, name: r.querySelector('.sc-name').value, text: r.querySelector('.sc-text').value }))
+    const next = normSlashCmds(raw)
+    endRun()
+    if (next.length) S.doc.slashCommands = next; else delete S.doc.slashCommands
+    touched()
+    toast(tt('사용자 지정 명령 {n}개를 저장했습니다', { n: next.length }))
+    return true
+  } }] })
+  const first = [...list.querySelectorAll('.sc-name')].find((x) => !x.value) || list.querySelector('.sc-name')
+  if (first) first.focus()
+  return done
+}

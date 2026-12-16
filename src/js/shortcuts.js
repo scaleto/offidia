@@ -97,6 +97,7 @@ function moreMenuExtra(anchor) {
   return [
     { label: tt('테마'), icon: isDark() ? '🌙' : '☀', hint: THEME_LABEL[getTheme()] + ' · Ctrl+Shift+L', action: () => openThemeMenu(rect) },
     { label: tt('단축키'), icon: '⌨', hint: 'Ctrl+Shift+/', action: openShortcutHelp },
+    { label: tt('사용자 지정 슬래시 명령'), icon: '⚡', hint: String(slashCmds().length || ''), action: openSlashCmds },
     { label: tt('언어') + (UI_LANG === 'en' ? '' : ' · Language'), icon: 'languages', hint: UI_LANGS[UI_LANG], action: () => openUiLangMenu(rect) },
     uiRegionChoices().length > 1 && { label: tt('날짜 형식'), icon: 'calendar', hint: UI_SAMPLE_DAY.toLocaleDateString(UI_DATE_LOCALE), action: () => openUiRegionMenu(rect) },
     { label: tt('AI 프로바이더'), icon: 'key-round', hint: aiStatusHint(), action: openAiSettings },

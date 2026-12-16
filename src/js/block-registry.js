@@ -88,6 +88,30 @@ function mapBlockHtml(b, fn) {
 }
 const DOC_ICON_DEFAULT = '📒'
 /** 신뢰하지 않는 JSON → 문서. 모르는 필드는 보존한다(형식은 덧붙이기만). 문서가 아니면 null. */
+function normSlashCmds(v) {
+  const out = [], seen = new Set()
+  if (!Array.isArray(v)) return out
+  for (const c of v) {
+    if (out.length >= 100) break
+    if (!isObj(c)) continue
+    const name = str(c.name).replace(/\s+/g, ' ').trim().slice(0, 60)
+    const text = str(c.text).replace(/\r\n?/g, '\n').slice(0, 5000)
+    if (!name || !text.trim()) continue
+    let id = str(c.id).replace(/[^\w-]/g, '').slice(0, 40) || uid('sc')
+    while (seen.has(id)) id = uid('sc')
+    seen.add(id)
+    out.push({ id, name, text })
+  }
+  return out
+}
+function slashCmds() { return S.doc && Array.isArray(S.doc.slashCommands) ? S.doc.slashCommands : [] }
+function fmtSlashDate(d) { return new Intl.DateTimeFormat('en-US', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' }).format(d) }
+function fmtSlashTime(d) { return new Intl.DateTimeFormat('en-US', { hour: 'numeric', minute: '2-digit', hour12: true }).format(d).replace(/[\u202f\u00a0]/g, ' ') }
+function expandSlashText(s, d = new Date()) {
+  const p = (n) => String(n).padStart(2, '0')
+  const map = { date: () => fmtSlashDate(d), time: () => fmtSlashTime(d), datetime: () => fmtSlashDate(d) + ' ' + fmtSlashTime(d), isodate: () => `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}` }
+  return str(s).replace(/\{(date|time|datetime|isodate)\}/g, (m, k) => map[k]())
+}
 function normalizeDoc(raw) {
   if (!isObj(raw) || !Array.isArray(raw.pages)) return null
   if (raw.format && raw.format !== FORMAT) return null
@@ -97,6 +121,7 @@ function normalizeDoc(raw) {
   doc.icon = typeof raw.icon === 'string' ? raw.icon : DOC_ICON_DEFAULT
   doc.assets = Object.create(null)
   if (isObj(raw.assets)) for (const [k, v] of Object.entries(raw.assets)) if (safeKey(k) && validAssetData(str(v))) doc.assets[k] = v
+  { const sc = normSlashCmds(raw.slashCommands); if (sc.length) doc.slashCommands = sc; else delete doc.slashCommands }
   // id는 페이지와 블록을 통틀어 유일하다. 중복은 바이트로부터 결정적으로 고친다.
   const seen = new Set()
   const fixId = (id, fallback) => {
