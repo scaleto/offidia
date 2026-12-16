@@ -17,7 +17,7 @@
 //   - 그 밖(클라우드에 연결, 새 문서, 웹 주소로 연 페이지)은 선택 창에서 고른 파일에 쓴다(updPickTarget). 클라우드에 연결된 채면 연결은 그대로 두고,
 //     이 파일을 고르라고 알린다. 파일 선택 창이 없는 브라우저(Firefox · Safari)는 [적용]이 없다: 새 파일을 내려받아 지금 파일 대신 쓰라고 안내한다.
 //   - 받지 못하면 릴리즈 페이지에서 내려받은 offidia.html 을 골라(받은 파일로…) 같은 방법으로 바꾼다.
-const UPDATE_REPO = 'cr545l/offidia' // GitHub 저장소(소유자/이름). Publish 도 이 줄을 읽어 릴리즈할 곳을 정한다
+const UPDATE_REPO = 'scaleto/offidia' // GitHub 저장소(소유자/이름). Publish 도 이 줄을 읽어 릴리즈할 곳을 정한다
 const UPDATE_KEY = 'offidia:update' // 마지막 확인 { at, tag, version, name, notes, url, published } · 릴리즈가 없으면 { at, none: true }
 const UPDATE_AUTO_KEY = 'offidia:update-auto' // true | false. 없으면 켜짐(자동화 브라우저는 꺼짐)
 const UPDATE_EVERY = 12 * 3600e3 // 자동 확인 간격

@@ -3,13 +3,13 @@
 const H = require('./lib/harness'), { ok, eq } = H
 const fs = require('fs')
 
-const API = 'https://api.github.com/repos/cr545l/offidia/releases/latest'
+const API = 'https://api.github.com/repos/scaleto/offidia/releases/latest'
 const RAW = /^https:\/\/raw\.githubusercontent\.com\/cr545l\/offidia\/([^/]+)\/offidia\.html$/
 const CORS = { 'access-control-allow-origin': '*' }
 const START = H.targetHtml()
 const CUR = (/\nconst APP_VERSION = '([^']+)'/.exec(START) || [])[1]
 const withVersion = (v) => START.replace(`\nconst APP_VERSION = '${CUR}'`, `\nconst APP_VERSION = '${v}'`)
-const release = (tag, body = '- 새 기능\n- 버그 수정') => ({ tag_name: tag, name: 'offidia ' + tag, body, html_url: 'https://github.com/cr545l/offidia/releases/tag/' + tag, published_at: '2026-12-12T03:00:00Z' })
+const release = (tag, body = '- 새 기능\n- 버그 수정') => ({ tag_name: tag, name: 'offidia ' + tag, body, html_url: 'https://github.com/scaleto/offidia/releases/tag/' + tag, published_at: '2026-12-12T03:00:00Z' })
 const docBlock = (html) => { const a = html.indexOf('id="offidia-doc">'); return html.slice(html.indexOf('>', a) + 1, html.indexOf('</script>', a)).trim() }
 
 /** 브라우저 하나 + GitHub 흉내. srv.release(…) · srv.raw[tag] 로 응답을 바꾸고, srv.hits 로 요청 수를 본다 */
