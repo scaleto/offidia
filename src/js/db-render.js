@@ -170,7 +170,15 @@ function renderValue(row, p) {
     case 'files': return v.length ? h('span', { class: 'db-files' }, v.map((f) => fileChip(f))) : ''
     case 'button': return h('button', { class: 'db-btn', type: 'button', title: buttonHint(p, dbPageOf(row.parent)), onclick: (e) => { e.stopPropagation(); runDbButton(row.parent, row.id, p.id) } }, str(p.label) || p.name)
     case 'unique_id': return h('span', { class: 'faint' }, valText(row, p))
-    case 'date': return v ? h('span', { class: 'db-date' }, valText(row, p)) : ''
+    case 'date': {
+      if (!v) return ''
+      const rm = dbDateRemind(row, p), iso = rm && dbDateStart(v), due = !!(rm && iso && remindAt(iso, rm) <= new Date())
+      return h('span', {
+        class: 'db-date' + (rm ? ' remind' : '') + (due ? ' due' : ''),
+        dataset: rm ? { remindDate: iso, remind: rm } : null,
+        title: rm ? fmtDateRange(v) + ' · ' + tt('알림: {when}', { when: remindText(iso, rm) }) : null,
+      }, valText(row, p))
+    }
     case 'text': if (p.type === 'rollup') { const el = rollupPills(row, p); if (el) return el } return valText(row, p)
     case 'title': return h('span', { class: 'tv' }, row.icon ? [iconNode(row.icon), ' '] : '', row.title || '', hierMarks(row))
     case 'select': case 'status': { const o = optOf(p, v); return o ? pill(o, p.type === 'status') : '' }

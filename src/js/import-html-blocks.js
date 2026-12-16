@@ -60,7 +60,7 @@ function inlineHtmlOf(nodes, pre = false) {
     const tag = n.tagName
     if (tag === 'BR') { s += '<br>'; continue }
     if (/\bnotion-inline-code-container\b/.test(classOf(n))) { s += `<code>${escapeHtml(n.textContent)}</code>`; continue } // 노션 인라인 코드(안쪽 칸의 색은 코드 모양일 뿐)
-    if (tag === 'TIME' && n.hasAttribute('data-date')) { s += `<time data-date="${escapeHtml(n.getAttribute('data-date'))}"${n.hasAttribute('data-remind') ? ` data-remind="${escapeHtml(n.getAttribute('data-remind'))}"` : ''}>${escapeHtml(n.textContent)}</time>`; continue } // 날짜 칩(정화가 값을 검사한다)
+    if (tag === 'TIME' && n.hasAttribute('data-date')) { s += `<time data-date="${escapeHtml(n.getAttribute('data-date'))}"${n.hasAttribute('data-remind') ? ` data-remind="${escapeHtml(n.getAttribute('data-remind'))}"` : ''}${n.hasAttribute('data-repeat') ? ` data-repeat="${escapeHtml(n.getAttribute('data-repeat'))}"` : ''}>${escapeHtml(n.textContent)}</time>`; continue } // 날짜 칩(정화가 값을 검사한다)
     if (tag === 'IMG') { const alt = (n.getAttribute('alt') || '').trim(); if (alt && [...alt].length <= 2) s += escapeHtml(alt); continue } // 그림 이모지
     const st = n.getAttribute('style') || ''
     let inner = inlineHtmlOf(n.childNodes, pre || /white-space\s*:\s*pre/i.test(st))

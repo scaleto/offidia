@@ -151,6 +151,8 @@ function normalizeDoc(raw) {
     tidyColumns(page.blocks)
     if ('db' in p) { const db = normalizeDb(p.db); if (db) page.db = db; else delete page.db }
     if ('props' in p) { if (isObj(p.props)) page.props = cleanObj(p.props); else delete page.props }
+    if ('reminds' in p) { if (isObj(p.reminds)) page.reminds = cleanObj(p.reminds); else delete page.reminds }
+    if ('repeats' in p) { if (isObj(p.repeats)) page.repeats = cleanObj(p.repeats); else delete page.repeats }
     if ('comments' in p) { const cm = normalizeComments(p.comments); if (cm) page.comments = cm; else delete page.comments }
     normalizePageLook(page)
     normalizePageTags(page)

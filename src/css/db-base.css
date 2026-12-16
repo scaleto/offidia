@@ -54,3 +54,6 @@
 .pill.st::before{content:'';display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--pc);margin-right:5px;vertical-align:1px}
 .pill.sw{width:18px;height:18px;padding:0}
 .pills{display:inline-flex;flex-wrap:wrap;gap:4px;vertical-align:middle}
+.db-date.remind{color:var(--accent)}
+.db-date.remind::after{content:' ⏰';font-size:.8em}
+.db-date.due{color:var(--danger)}

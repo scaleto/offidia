@@ -43,6 +43,8 @@ function setPropVal(row, p, v) {
     const empty = v == null || v === '' || v === false || (Array.isArray(v) && !v.length) || (typeof v === 'number' && !Number.isFinite(v))
     if (!isObj(row.props)) row.props = {}
     if (empty) delete row.props[p.id]; else row.props[p.id] = v
+    if (p.type === 'date' && isObj(row.reminds) && p.id in row.reminds) setDbDateRemind(row, p, empty ? null : row.reminds[p.id])
+    if (p.type === 'date' && isObj(row.repeats) && p.id in row.repeats) setDbDateRepeat(row, p, empty ? null : row.repeats[p.id])
   }
   row.updated = nowIso()
   if (!AUTO.busy) autoOnEdit(row, p, before)
@@ -154,6 +156,8 @@ function convertProp(dbp, p, type) {
     const list = texts[i].filter((t) => t !== '')
     if (!isObj(r.props)) r.props = {}
     delete r.props[p.id]
+    if (isObj(r.reminds)) { delete r.reminds[p.id]; if (!Object.keys(r.reminds).length) delete r.reminds }
+    if (isObj(r.repeats)) { delete r.repeats[p.id]; if (!Object.keys(r.repeats).length) delete r.repeats }
     if (type === 'files' && links) { const fs = normFiles([links[i]].flat().filter(Boolean).map((src) => ({ src }))); if (fs.length) r.props[p.id] = fs; return }
     if (type === 'url' && links && links[i].length) { r.props[p.id] = links[i][0]; return }
     if (READONLY_TYPES.has(type) || !list.length) return

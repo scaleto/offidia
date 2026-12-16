@@ -317,7 +317,7 @@ function promptPop(rect, label, value, onDone) {
 
 function openDatePop(dbId, rowId, propId, anchor) {
   const ctx = () => { const dbp = dbPageOf(dbId), row = pageById(rowId), p = dbp && propById(dbp, propId); return dbp && row && p ? { dbp, row, p } : null }
-  const set = (v) => popCommit(() => { const x = ctx(); if (x) setPropVal(x.row, x.p, v || null) })
+  const set = (v) => { popCommit(() => { const x = ctx(); if (x) setPropVal(x.row, x.p, v || null) }); checkReminders() }
   openPop(anchor, () => {
     const x = ctx()
     if (!x) return null
@@ -350,12 +350,21 @@ function openDatePop(dbId, rowId, propId, anchor) {
       const s = v ? v.slice(0, 10) : ymd(now), e = r.end.slice(0, 10)
       put(ck.checked ? s + 'T09:00' : s, e ? (ck.checked ? e + (e === s ? 'T10:00' : 'T09:00') : e) : '')
     })
+    const rm = dbDateRemind(x.row, x.p), rep = dbDateRepeat(x.row, x.p)
+    const setRm = (val) => { popCommit(() => { const y = ctx(); if (!y) return; if (val && !dbDateStart(propVal(y.row, y.p))) setPropVal(y.row, y.p, nowStr()); setDbDateRemind(y.row, y.p, val || null) }); checkReminders() }
+    const setRep = (val) => { popCommit(() => { const y = ctx(); if (!y) return; if (val && !dbDateStart(propVal(y.row, y.p))) setPropVal(y.row, y.p, nowStr()); setDbDateRepeat(y.row, y.p, val || null) }); checkReminders() }
+    const canNotify = 'Notification' in window && Notification.permission === 'default'
     return h('div', { class: 'dpop' },
       h('div', { class: 'cur-date' }, v ? fmtDateRange(propVal(x.row, x.p)) : h('span', { class: 'faint' }, tt('날짜 없음'))),
       inp,
       endInp && h('div', { class: 'row to' }, h('span', { class: 'faint' }, svgIcon('arrow-right')), endInp),
       h('label', { class: 'row' }, ckEnd, ' ' + tt('종료일')),
       h('label', { class: 'row' }, ck, ' ' + tt('시간 포함')),
+      h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔔 알림'))),
+        popSel([['', tt('없음')], ...(hasTime ? REMIND_TIME : REMIND_DAY)], rm || '', setRm)),
+      rm ? h('label', { class: 'row' }, h('span', { class: 'lb' }, ico(tt('🔁 반복'))),
+        popSel(REPEAT_OPTS, rep || '', setRep)) : null,
+      rm && canNotify ? popBtn(tt('브라우저 알림도 받기…'), () => { Promise.resolve(Notification.requestPermission()).then(() => { rebuildPop(); checkReminders() }, () => {}) }, 'wide') : null,
       h('div', { class: 'row' },
         popBtn(tt('오늘'), () => put(nowStr(), r.end && r.end >= nowStr() ? r.end : '')),
         popBtn(tt('지우기'), () => set(''))))
@@ -802,7 +811,11 @@ function deleteProp(dbId, propId) {
   if (gone && gone.type === 'relation') unpairRelation(d, gone, false) // 짝 속성은 한쪽 방향 관계로 남긴다
   hierDropProp(d, propId)
   d.db.props = d.db.props.filter((p) => p.id !== propId)
-  for (const r of [...dbRows(d), ...dbTemplates(d)]) if (r.props) delete r.props[propId]
+  for (const r of [...dbRows(d), ...dbTemplates(d)]) {
+    if (r.props) delete r.props[propId]
+    if (isObj(r.reminds)) { delete r.reminds[propId]; if (!Object.keys(r.reminds).length) delete r.reminds }
+    if (isObj(r.repeats)) { delete r.repeats[propId]; if (!Object.keys(r.repeats).length) delete r.repeats }
+  }
   rowLayoutDrop(d, propId) // 페이지 레이아웃(고정 · 섹션 · 숨기기)
   btnDropProp(dbId, propId) // 버튼이 바꾸던 속성 · 조건
   dbCacheClear() // 이 속성을 쓰던 수식·롤업의 결과 유형이 바뀔 수 있다(dbViewFix가 새로 계산해 본다)

@@ -36,6 +36,23 @@ function normalizeDbRows(doc) {
     if (!d.db) continue
     // 날짜: 예전·바깥 모양({ start, end } · [시작, 끝])은 '시작/끝' 글자로
     for (const p of d.db.props) if (p.type === 'date') for (const r of doc.pages) if (r.parent === d.id && isObj(r.props) && r.props[p.id] != null && typeof r.props[p.id] !== 'string') { const nv = normDateVal(r.props[p.id]); if (nv) r.props[p.id] = nv; else delete r.props[p.id] }
+    const dateProps = new Map(d.db.props.filter((p) => p.type === 'date').map((p) => [p.id, p]))
+    for (const r of doc.pages) if (r.parent === d.id && isObj(r.reminds)) {
+      const clean = {}
+      for (const [k, rv] of Object.entries(r.reminds)) {
+        const p = dateProps.get(k), iso = p && isObj(r.props) ? dbDateStart(r.props[k]) : null, ok = iso && validRemind(str(rv), iso)
+        if (ok) clean[k] = ok
+      }
+      if (Object.keys(clean).length) r.reminds = clean; else delete r.reminds
+    }
+    for (const r of doc.pages) if (r.parent === d.id && isObj(r.repeats)) {
+      const clean = {}
+      for (const [k, rv] of Object.entries(r.repeats)) {
+        const p = dateProps.get(k), iso = p && isObj(r.props) ? dbDateStart(r.props[k]) : null, ok = iso && validRepeat(str(rv))
+        if (ok) clean[k] = ok
+      }
+      if (Object.keys(clean).length) r.repeats = clean; else delete r.repeats
+    }
     const special = d.db.props.filter((p) => p.type === 'files' || p.type === 'relation' || p.type === 'unique_id')
     // 예전 버전에서 지정한 기본값은 한 번만 채운다. 이후 사용자가 비운 상태는 다시 열어도 유지한다.
     const defaults = d.db.props.filter((p) => p.type === 'status' && p.defaultOption && p.defaultBackfilled !== p.defaultOption)
